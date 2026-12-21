@@ -1,0 +1,9 @@
+# Kept in the repo so the project runs from a fresh clone: dbt looks for profiles.yml
+# in the folder it's run from. DuckDB is a local file, so there are no credentials.
+one_trusted_number:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: one_trusted_number.duckdb
+      threads: 4

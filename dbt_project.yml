@@ -1,0 +1,42 @@
+name: one_trusted_number
+version: "1.0.0"
+require-dbt-version: [">=1.12.0", "<2.0.0"]
+
+profile: one_trusted_number
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+flags:
+  # Don't send dbt's anonymous usage events to dbt Labs.
+  send_anonymous_usage_stats: false
+
+vars:
+  # Moment the EHR and CRM extracts were taken: 2026-11-01 06:00 UTC (01:00 EST).
+  # Inferred from records stamped at exactly that moment.
+  extract_at: "2026-11-01 06:00:00+00"
+  # Point in time the models reflect. Defaults to the extract; pass another moment
+  # (e.g. Finance's month-end close) to see the data as it stood then.
+  as_of: "2026-11-01 06:00:00+00"
+  # Reporting timezone (glossary: report dates in America/New_York).
+  report_tz: "America/New_York"
+  # First day of the month being reconciled.
+  report_month: "2026-09-01"
+
+models:
+  one_trusted_number:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
+    reports:
+      +materialized: table
