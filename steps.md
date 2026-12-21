@@ -646,3 +646,81 @@ dbt compile --select check_first_appointments_from_scratch      # then run the c
   errors, both by default and at Finance's close (553 awaiting there). The baselines still give 369 and
   234.
 - **Docs:** `dbt docs generate` succeeds, and every column of every mart is documented, in table order.
+
+## 12. Build step 7: choose the definition (done)
+
+**What I built**
+
+- `rpt_definition_options` in `models/reports/` (21 rows): the report month's number under each option
+  of 8 open choices. Each row changes one choice from the recommended definition, and shows the
+  difference from the recommended number.
+- `returning_client_first_appointments` in `first_appointments_monthly`, so 1AC splits into new and
+  returning clients.
+- [docs/definition.md](docs/definition.md): the definition, and for each choice its options with their
+  September numbers, my reasons, where it lives in the code and how to reverse it.
+
+**The definition**
+
+- **1AC, the headline number:** distinct people with a completed initial assessment (type 101 or 102,
+  status Occurred, not deleted) that started in the month in New York time, on accounts that aren't
+  test, internal or deleted. Split into new clients (type 101, no earlier completed visit on any of the
+  person's accounts) and returning clients.
+- **1AB alongside:** the same people rules, on the booking date, whatever the assessment's status.
+- **Timing:** preliminary at Finance's close, final at the next month's close.
+- **September 2026:** 394 final (374 new, 20 returning), 376 at Finance's close. 1AB is 587 (589 at
+  the close).
+
+**What the data showed**
+
+- **A month keeps rising for about a month after its close.** I rebuilt the project at eight cut-offs,
+  assuming each close runs on the 3rd at 12:00 UTC as September's did. July rose from 369 at its close
+  to 384 at the next, August from 335 to 362, and September from 376 to 394. Afterwards they moved by 2
+  at most. That's why the definition is preliminary at close and final a month later.
+- **Counting accounts or people gives the same September total**, but not the same split: looking up
+  earlier visits per account would call 378 clients new instead of 374.
+- **The deleted September assessments marked Occurred aren't same-time duplicates.** 15 of the 18 belong
+  to people with another completed assessment on the same account, 8 to 23 days apart, so counting
+  deleted appointments would add only 3 people.
+- **First-visit counting, Marketing's idea, equals 1AC minus the people seen before** in September (376
+  against 394). Everyone whose first-ever visit was in September had an assessment as that visit.
+
+**Tests**
+
+- One row per choice and option, with nothing empty and the metric limited to 1AC or 1AB.
+- `assert_definition_options_match_monthly_mart`: every choice has exactly one recommended option, the
+  recommended option gives the monthly mart's 1AC, the 1AB option gives the mart's 1AB, and the report
+  month exists in the mart.
+
+**Loopholes closed while building**
+
+- **A choice with no recommended option could have vanished from the report.** Taking the difference
+  through a join would have dropped its rows silently. The difference uses a window instead, so it
+  becomes empty and fails its not-null test, and the singular test checks for exactly one.
+- **The match test could have passed on an empty month.** If `report_month` were outside the mart, the
+  comparisons would have nothing to compare. The test now reports a missing month as a failure.
+- **Merging the uncertain pairs per account would have split people.** Someone with two accounts, one of
+  them in a pending pair, would have ended up with two person ids. The merge works at the person level.
+
+**Commands**
+
+```powershell
+dbt build
+dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # at Finance's close
+dbt build --vars '{as_of: "2026-11-03 12:00:00+00"}'   # at the November close: September's final number
+```
+
+**Checks**
+
+- **Independent numbers:** before writing the model, I computed the recommended number and 12 of the 13
+  alternatives with separate SQL, and afterwards the 13th (keeping test and internal accounts, 396).
+  Every one matches the report.
+- **Both views:** the recommended options give the mart's 1AC by default (394) and at Finance's close
+  (376), and the test passes in both.
+- **Tests can fail:** on a copy of the database I removed a choice's recommended option, added a second
+  one, changed a recommended number, changed the mart's 1AB, deleted the report month from the mart and
+  duplicated an option. Each was caught; the untouched copy passes.
+- **Machine independence:** the four marts and the report are identical under UTC, Los Angeles and
+  Tokyo sessions.
+- **`dbt build`:** 135 pass, 14 warn (the known problems from earlier steps), 0 errors, by default and
+  at Finance's close. The baselines still give 369 and 234.
+- **Docs:** every column of every model is documented, in table order.

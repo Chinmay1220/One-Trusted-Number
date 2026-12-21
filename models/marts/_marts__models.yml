@@ -177,9 +177,9 @@ models:
   - name: fct_initial_assessments
     description: >
       One row per initial assessment (types 101 and 102), in any status, as of the as_of variable, with
-      every flag a definition of "first appointments" needs. The proposed definition is in
+      every flag a definition of "first appointments" needs. The definition (docs/definition.md) is in
       counts_toward_1ac, counts_toward_1ab and is_new_client; the other flags let each open choice be
-      tried as a filter.
+      tried as a filter, as rpt_definition_options does.
     data_tests:
       - dbt_utils.expression_is_true:
           name: fct_initial_assessments_counted_exactly_when_no_reason
@@ -291,8 +291,8 @@ models:
                 values: ['not completed', 'test account', 'internal account', 'deleted account', 'appointment deleted']
       - name: counts_toward_1ac
         description: >
-          Proposed 1AC rule: completed (Occurred, not deleted), on an account that isn't test, internal
-          or deleted. Counted in the month of the start.
+          The 1AC rule: completed (Occurred, not deleted), on an account that isn't test, internal or
+          deleted. Counted in the month of the start.
       - name: excluded_from_1ab_reason
         description: >
           Why the assessment doesn't count toward 1AB, the first that applies: test account, internal
@@ -303,14 +303,14 @@ models:
                 values: ['test account', 'internal account', 'deleted account', 'appointment deleted']
       - name: counts_toward_1ab
         description: >
-          Proposed 1AB rule: not deleted, on an account that isn't test, internal or deleted, whatever
-          its status. Counted in the month of booking.
+          The 1AB rule: not deleted, on an account that isn't test, internal or deleted, whatever its
+          status. Counted in the month of booking.
 
   - name: first_appointments_monthly
     description: >
       One row per calendar month in the reporting timezone (America/New_York): the first-appointment
-      numbers as of the as_of variable. Headline counts are distinct people under the proposed
-      definition in fct_initial_assessments; exclusion counts are completed assessments.
+      numbers as of the as_of variable. Headline counts are distinct people under the definition in
+      docs/definition.md; exclusion counts are completed assessments.
     data_tests:
       - dbt_utils.expression_is_true:
           name: first_appointments_monthly_new_clients_within_completed
@@ -329,6 +329,10 @@ models:
           month.
       - name: new_client_first_appointments
         description: Distinct people whose counted assessment in the month was a new client's.
+      - name: returning_client_first_appointments
+        description: >
+          The rest of 1AC: people counted in the month whose assessment was a type 102, or came after
+          an earlier completed visit. New plus returning clients make 1AC.
       - name: first_appointments_booked
         description: >
           1AB: distinct people with an initial assessment that counts toward 1AB and was booked in the

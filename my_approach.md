@@ -55,7 +55,9 @@ I then sorted every difference into one of two groups:
   - whether the number is frozen at close or updated as late statuses arrive
   - whether to count people or accounts
 
-Bugs get fixed. Definition choices get made explicitly, written down, and kept easy to reverse.
+Bugs get fixed. Definition choices get made explicitly, written down, and kept easy to reverse. Each
+choice, the September number under each option, and my recommendation are in
+[docs/definition.md](docs/definition.md).
 
 ## 3. Choose how to build it
 
@@ -88,7 +90,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | Done |
 | 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | Done |
 | 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | Done |
-| 7. Choose the definition | Show the September number under each open choice, then decide | To do |
+| 7. Choose the definition | Show the September number under each open choice, then decide | Done |
 | 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | To do |
 | 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | To do |
 | 10. Write-ups | The note to the finance lead, next steps and the README | To do |

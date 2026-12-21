@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: rpt_definition_options
+    description: >
+      The report month's first-appointment number under each open choice in the definition
+      (docs/definition.md). Each row changes one choice from the recommended definition and leaves the
+      rest as they are, so it shows what that choice is worth. The recommended option of every choice
+      gives the 1AC in first_appointments_monthly. Reflects the as_of variable, like every mart.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['decision_order', 'option_order']
+    columns:
+      - name: report_month
+        description: The month the numbers are for (the report_month variable), in the reporting timezone.
+        data_tests:
+          - not_null
+      - name: decision_order
+        description: Position of the choice in docs/definition.md.
+        data_tests:
+          - not_null
+      - name: decision
+        description: The open choice.
+        data_tests:
+          - not_null
+      - name: option_order
+        description: Position of the option within its choice.
+        data_tests:
+          - not_null
+      - name: option
+        description: One way to settle the choice.
+        data_tests:
+          - not_null
+      - name: is_recommended
+        description: The option the recommended definition uses. Exactly one per choice.
+        data_tests:
+          - not_null
+      - name: metric
+        description: 1AC (counted on the start) or 1AB (counted on the booking date).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['1AC', '1AB']
+      - name: first_appointments
+        description: >
+          The number under this option, with every other choice as recommended: distinct people, or
+          distinct EHR accounts for the accounts option.
+        data_tests:
+          - not_null
+      - name: change_from_recommended
+        description: This option's number minus the recommended option's number for the same choice.
+        data_tests:
+          - not_null
+      - name: as_of
+        description: The cut-off the numbers reflect; null when none was set (every row in the files).

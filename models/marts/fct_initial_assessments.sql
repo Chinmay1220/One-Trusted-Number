@@ -1,7 +1,7 @@
 -- One row per initial assessment (types 101 and 102), in any status, as of the as_of variable, with
 -- every flag a definition of "first appointments" needs.
 --
--- The proposed definition lives in three flags, to be confirmed in step 7:
+-- The definition (docs/definition.md) lives in three flags:
 --   counts_toward_1ac  completed (Occurred, not deleted), on an account that isn't test, internal or
 --                      deleted. Counted on the start date.
 --   counts_toward_1ab  not deleted, on such an account, whatever its status: a booking is a booking

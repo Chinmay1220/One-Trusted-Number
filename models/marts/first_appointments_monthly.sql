@@ -1,7 +1,8 @@
 -- One row per calendar month in the reporting timezone (America/New_York): the first-appointment
 -- numbers as of the as_of variable. The headline counts are distinct people, taken from
--- fct_initial_assessments under the proposed definition (confirmed in step 7). The exclusion counts
--- are completed assessments, so they show what each filter removed.
+-- fct_initial_assessments under the definition in docs/definition.md: 1AC, split into new and returning
+-- clients, and 1AB. The exclusion counts are completed assessments, so they show what each filter
+-- removed.
 
 with assessments as (
 
@@ -70,6 +71,9 @@ select
     m.month,
     coalesce(s.first_appointments_completed, 0) as first_appointments_completed,
     coalesce(s.new_client_first_appointments, 0) as new_client_first_appointments,
+    -- Everyone else counted: a type 102 assessment, or a completed visit before it.
+    coalesce(s.first_appointments_completed, 0) - coalesce(s.new_client_first_appointments, 0)
+        as returning_client_first_appointments,
     coalesce(b.first_appointments_booked, 0) as first_appointments_booked,
     coalesce(s.assessments_awaiting_status, 0) as assessments_awaiting_status,
     coalesce(s.excluded_test_or_internal_assessments, 0) as excluded_test_or_internal_assessments,
