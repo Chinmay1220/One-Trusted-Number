@@ -1081,3 +1081,58 @@ dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"     # also checks the At cl
 - **Half a page:** the note is 264 words and a five-row table. The first draft ran to 310 words.
 - **Privacy:** no mart or report has a column holding a name, birth date, email or phone number, as the
   README says.
+
+## 16. Build step 11: run from a fresh clone (done)
+
+**What I did**
+
+I cloned `main` from GitHub into an empty folder outside OneDrive and followed the README word for word
+in a new PowerShell window. Nothing came from the working folder: no Python environment, no database,
+no dbt packages. Then I ran every other command the README lists.
+
+| README command | Result in the clone |
+|---|---|
+| `python -m venv .venv`, then activate | Created on Python 3.14, the version a plain `python` gives on this machine. The working folder uses 3.12 |
+| `pip install -r requirements.txt` | Every pinned version installed: dbt-core 1.12.8, dbt-duckdb 1.12.0, and DuckDB and its command-line tool 1.5.6 |
+| `dbt deps` | dbt_utils 1.4.2, as locked |
+| `dbt build` | 206 pass, 15 warn, 0 errors, starting from no database |
+| The README's two result queries | September: 394, with 374 new and 20 returning, 587 booked and 43 awaiting a status. Both bridges end at 394 |
+| `duckdb -f` on both original queries | 369 and 234 |
+| `dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"`, then `dbt build` | 0 errors both times: 376 at the close (356 new, 589 booked, 63 awaiting a status), then 394 again |
+| `python validation/prove_tests_can_fail.py` | 71 of 71 breaks caught, and all 67 custom tests have a break. On an unchanged copy, 52 pass and 15 warn |
+| `dbt docs generate`, then `dbt docs serve` | The site built and served its page, catalog and manifest. I stopped the server after checking |
+| The from-scratch recount, as its header says | 394, 374 and 587, the same as the monthly table |
+
+**Loopholes closed while building**
+
+- **A wide result could hide the numbers.** The README's first query returns 12 columns. In a terminal
+  of normal width, DuckDB hides the middle columns to fit, and those can include the counts. The query
+  now uses `-line`, one column per line. I ran it in the clone in PowerShell and in Git Bash.
+- **The README named only the Python version I built with.** A plain `python` here is 3.14, not 3.12.
+  Everything installed and built on 3.14 with identical results, so the README now says it has run on
+  both.
+
+**Commands**
+
+```powershell
+git clone https://github.com/Chinmay1220/One-Trusted-Number.git
+cd One-Trusted-Number
+# then every command in the README, in order
+```
+
+**Checks**
+
+- **Same results:** all 14 tables in the clone's database are identical, row for row, to those in the
+  working database, from 4 rows to 93,961. The two were built on different Python versions.
+- **Nothing leaks into git:** after all the runs, `git status` in the clone is clean. Everything the runs created
+  is ignored by `.gitignore`: the environment, dbt's packages, logs and output, the database and the
+  break script's copies. `dbt deps` left `package-lock.yml` unchanged.
+- **Windows line endings:** the clone checked out all 74 tracked files with CRLF line endings, as a
+  Windows reviewer gets them, and every build, test and break passed that way.
+- **Bash:** in Git Bash, the `--vars` quoting compiles with the moment set, the brief's
+  `duckdb < file` gives 369 and 234, and both result queries work.
+- **Scripts blocked:** in a PowerShell started with scripts disabled, as on a new Windows install,
+  activation fails with Windows' usual error. The README's one-line fix lets it activate, and only in
+  that window.
+- **Not tested:** macOS and Linux. The commands there differ only in how the environment is activated,
+  which the README gives.

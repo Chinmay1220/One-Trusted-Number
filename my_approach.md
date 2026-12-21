@@ -96,7 +96,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | Done |
 | 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | Done |
 | 10. Write-ups | The note to the finance lead, next steps and the README | Done |
-| 11. Fresh-clone run | Clone the repo, follow the README, get the same numbers | To do |
+| 11. Fresh-clone run | Clone the repo, follow the README, get the same numbers | Done |
 
 Each step ends with a check, and I move on only when it passes. Each finished step is committed on its
 own and recorded in [steps.md](steps.md).

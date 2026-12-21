@@ -33,8 +33,8 @@ each step and how it was checked.
 
 ## Run it
 
-You need Python 3.11 or later (I used 3.12). DuckDB and its command-line tool come with the Python
-packages, so there's no server or cloud account to set up. From the repo folder:
+You need Python 3.11 or later; I've run it on 3.12 and 3.14. DuckDB and its command-line tool come with
+the Python packages, so there's no server or cloud account to set up. From the repo folder:
 
 ```powershell
 python -m venv .venv
@@ -54,9 +54,11 @@ no errors and 15 warnings. Each warning is a known data problem at today's size,
 To see the results:
 
 ```powershell
-duckdb one_trusted_number.duckdb -c "select * from first_appointments_monthly where month = '2026-09-01'"
+duckdb one_trusted_number.duckdb -line -c "select * from first_appointments_monthly where month = '2026-09-01'"
 duckdb one_trusted_number.duckdb -c "select bridge, step_order, step, added, removed, count_after from rpt_reconciliation order by bridge, step_order"
 ```
+
+`-line` prints one column per line, so none is hidden in a narrow window.
 
 | To | Run |
 |---|---|
