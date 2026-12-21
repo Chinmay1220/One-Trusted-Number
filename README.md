@@ -79,8 +79,8 @@ duckdb one_trusted_number.duckdb -c "select bridge, step_order, step, added, rem
 **1AC, first appointments completed, is the headline number:** distinct people with a completed
 initial assessment that started in the month, by calendar month in New York time.
 
-- **Initial assessment:** type 101 (first-time client) or 102 (returning client), the two types the EHR
-  marks `initial_assessment`.
+- **Initial assessment:** type 101 ("Initial Assessment") or 102 ("Initial Assessment - Returning
+  Client"), the two types the EHR marks `initial_assessment`.
 - **Completed:** status Occurred, and the appointment isn't deleted.
 - **People, not accounts:** one person's duplicate EHR accounts count once.
 - **Real clients only:** test, internal and deleted accounts are left out.
@@ -198,7 +198,7 @@ can change the number:
 | Status changed after it was set | 220 appointments | The state at `as_of` is used; `rpt_monthly_comparison` shows how much each month moved |
 | Deleted appointment still marked Occurred | 479 appointments | Left out |
 | Returning-client assessment (type 102) with no earlier visit | 67 initial assessments | Counted, as returning |
-| First-time assessment (type 101) after an earlier visit | 70 initial assessments | Counted, as returning |
+| Type 101 assessment after an earlier visit | 70 initial assessments | Counted, as returning |
 | Person with more than one completed initial assessment | 212 people | Counted once a month |
 | Two types share the initial_assessment category | 2 types | Both count; type 102 is flagged as returning |
 | Incremental export calls the EHR link ehr_patient_id | 7,916 rows | Renamed in staging; another rename fails the build |

@@ -51,7 +51,8 @@ adds or removes from `rpt_reconciliation_changes`.
    at 10 pm was September in UTC.
 2. **Statuses hidden by out-of-order rows.** The query reads each appointment's latest loaded row. For 2
    accounts, an old booking row loaded after the assessment was marked Occurred, so that latest row had
-   no status. The models read the furthest stage loaded instead.
+   no status: appointment 900091013's booking row, for example, loaded about an hour after its Occurred
+   row. The models read the furthest stage loaded instead.
 3. **Test and internal accounts left out.** 2 test accounts had completed assessments in September.
 4. **People, not accounts.** Nobody had completed assessments on two accounts in September, so this
    changes nothing here.
@@ -59,7 +60,10 @@ adds or removes from `rpt_reconciliation_changes`.
    bridge equals the definition applied at Finance's close: 376.
 6. **Visits documented after the close.** 17 assessments had no status yet at the close and 5 were
    marked No-Show; all 22 are now Occurred. 3 marked Occurred at the close were later changed to
-   Cancelled. This is why the definition treats a month as final only at the next close.
+   Cancelled. This is why the definition treats a month as final only at the next close. The same delay
+   is why the close falls a few days into the next month: 16 of Finance's 369 counted only because their
+   status arrived between Oct 1 and the close. Without its cut-off, on all the data, Finance's own query
+   gives 387.
 7. **Accounts deleted after the close.** 1 account was soft-deleted after the close.
 
 ## Marketing: 234 to 394
@@ -85,6 +89,8 @@ adds or removes from `rpt_reconciliation_changes`.
 3. **Deleted appointments aren't visits.** The query never checks deletion. For 26 contacts the earliest
    "visit" was a deleted appointment from before September, which hid their real first visit in
    September. For 3, it was a deleted September appointment, and their real first visit was in October.
+   Whether those deleted appointments took place is uncertain; the evidence is in
+   [definition.md](definition.md#7-deleted-appointments-dont-count).
 4. **Test and internal accounts left out.** The query's filter looks for `@clinic.internal` in CRM
    emails, which never contain it. Checking the EHR account instead removes no one here.
 5. **People, not contacts.** 8 people had two CRM contacts linked to the same account.

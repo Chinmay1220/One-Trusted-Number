@@ -58,7 +58,7 @@ what it is, what each column means, size and format, a value-by-value check, and
 ### `ehr_appointment_types.csv`: appointment type lookup
 
 - 8 rows, 5 columns.
-- Types 101 (first-time client) and 102 (returning client) both carry
+- Types 101 ("Initial Assessment") and 102 ("Initial Assessment - Returning Client") both carry
   `cpt_category = 'initial_assessment'`, so the category alone can't tell them apart.
 - Type 601 has no category and is never used.
 
@@ -535,7 +535,7 @@ dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"   # the state at Finance's 
 **What the data showed first**
 
 - **The assessment type and the visit history don't always agree.** Of September's 394 counted
-  assessments, 374 are type 101 (first-time client) with no earlier completed visit. 7 are type 101
+  assessments, 374 are type 101 (Initial Assessment) with no earlier completed visit. 7 are type 101
   although the person had an earlier visit, 4 of them on another of their accounts. 2 are type 102
   (returning client) with no earlier visit, and 11 are type 102 after an earlier visit. Across all
   months the split is 6,541, 70, 67 and 149.
@@ -1171,3 +1171,43 @@ cd One-Trusted-Number
   deleted the clone.
 - **Not tested:** macOS and Linux. The commands there differ only in how the environment is activated,
   which the README gives.
+
+## 17. Questions from review (done)
+
+After step 11 I went back through the results question by question. I checked every answer against the
+data and wrote down what the docs didn't already say.
+
+**Questions answered**
+
+| Question | Answer | Written down in |
+|---|---|---|
+| What are the +7 between Finance's 369 and the 376 at its close? | Three bugs: months cut in UTC (8 in, 1 out), rows loaded out of order (+2) and test accounts (−2) | docs/reconciliation.md, Finance steps 1–3, now with an out-of-order example |
+| Why does Finance's query stop at an October date? | It's when Finance pulled the data, not the month it counts. Results are recorded late: 16 of the 369 arrived between Oct 1 and the close | docs/reconciliation.md, Finance step 6 |
+| Why add changes made after that date? | They're September visits whose results were entered late. Without its cut-off, Finance's own query gives 387 | docs/reconciliation.md, Finance step 6 |
+| What does the +23 for deleted appointments in Marketing's bridge mean? | Marketing's query takes each client's earliest "Occurred" visit without checking deletion. Leaving deleted ones out adds 26 contacts and removes 3 | docs/reconciliation.md, Marketing step 3 |
+| Did a deleted "Occurred" appointment take place, for example account 98150814's on July 29? | The data can't say: the status says yes, the deletion withdraws it, and the EHR doesn't record why. The evidence points to entry mistakes | docs/definition.md, choice 7 |
+| Why count someone who had a visit before September? | If the earlier visit was deleted, they count as new; if it was real, as returning, because the glossary counts any initial assessment | docs/definition.md, choices 3 and 7 |
+| Which decisions did I make, and what were the other options? | 21: 3 on the approach, 8 on reading the data, 9 on what to count and 1 on the order of the bridge | my_approach.md, README.md under "Decisions and assumptions", docs/definition.md |
+
+**What the data showed**
+
+- **Type 101 isn't labelled "first-time client".** The types file names 101 "Initial Assessment" and 102
+  "Initial Assessment - Returning Client". The README, the definition, this file, the model descriptions
+  and the name of a data-quality issue had called 101 "first-time client"; they now use the file's names.
+- **Counting deleted appointments would change who is new.** Rebuilt with the model's own new-client
+  rule, that option gives 397 people: 353 new and 44 returning, against 374 and 20. 24 new clients had a
+  deleted "Occurred" assessment in July or August and would become returning. A quicker count, the 39 new
+  clients with any earlier deleted "Occurred" assessment, overstates it: for 15 of them the deleted
+  assessment falls in September itself and would become the one they're counted on.
+- **Returning clients mostly came back after a break.** 18 of September's 20 had a real completed visit
+  before: last seen within a month for 3, one to six months earlier for 11 and over six months earlier
+  for 4.
+- **Appointment IDs aren't in booking order.** Account 98150814's two assessments have consecutive IDs but
+  were booked a month apart, the lower ID later. IDs come in blocks per client.
+
+**Checks**
+
+- `dbt build`: 206 pass, 15 warn, 0 errors. The write-ups test confirms that the renamed data-quality row
+  in the README matches the model.
+- Every number added to the docs was computed again from the models or the raw files for this section.
+- All 31 relative links resolve, including the new one to choice 7 in docs/definition.md.

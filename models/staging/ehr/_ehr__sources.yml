@@ -93,8 +93,8 @@ sources:
           - name: cpt_category
             description: >
               Grouping label, not an actual CPT code. 'initial_assessment' marks a first (intake)
-              assessment and covers both 101 (first-time client) and 102 (returning client). Blank
-              for 601.
+              assessment and covers both 101 (Initial Assessment) and 102 (Initial Assessment -
+              Returning Client). Blank for 601.
           - name: is_billable
             description: "'true' for types Finance treats as billable."
           - name: is_group

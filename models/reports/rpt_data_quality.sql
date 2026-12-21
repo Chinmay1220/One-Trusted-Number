@@ -388,7 +388,7 @@ issues as (
     union all
 
     select
-        27, 'ehr_appointments', 'First-time assessment (type 101) after an earlier visit',
+        27, 'ehr_appointments', 'Type 101 assessment after an earlier visit',
         (select count(*) from assessments
             where counts_toward_1ac and not is_returning_client_assessment and has_earlier_completed_visit),
         'initial assessments', true,

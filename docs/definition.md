@@ -14,8 +14,8 @@ numbers from `first_appointments_monthly`, each built with the `as_of` shown.
 
 **First appointments completed (1AC)**, the headline number:
 
-- **An initial assessment:** appointment type 101 (first-time client) or 102 (returning client), the two
-  types the EHR marks `initial_assessment`.
+- **An initial assessment:** appointment type 101 ("Initial Assessment") or 102 ("Initial Assessment -
+  Returning Client"), the two types the EHR marks `initial_assessment`.
 - **Completed:** status Occurred, and the appointment isn't deleted.
 - **In the month it started,** by calendar month in America/New_York.
 - **Counted once per person:** a person's duplicate EHR accounts count as one client.
@@ -99,6 +99,11 @@ its new-client number from the same definition. The type label alone can't make 
 September's type 101 assessments followed an earlier visit, 4 of them on another of the person's
 accounts.
 
+Most returning clients came back after a real break. 18 of September's 20 had a completed visit
+before: their last visit was within the month before for 3, one to six months earlier for 11, and more
+than six months earlier for 4. The other 2 have a returning-client assessment but no earlier visit in
+the files.
+
 - **Where it lives:** `counts_toward_1ac` in `fct_initial_assessments` has no type condition, and
   `is_new_client` marks new clients. `first_appointments_monthly` reports
   `new_client_first_appointments` and `returning_client_first_appointments`.
@@ -164,6 +169,19 @@ contacts were linked).
 The EHR deleted them. 18 deleted September assessments are marked Occurred, but 15 of them belong to
 people with another completed assessment that month on the same account, so counting them would add
 only 3 people.
+
+Counting them would also change who is new. 24 of September's 374 new clients had an earlier initial
+assessment, in July or August, that was marked Occurred and then deleted. They would become returning
+clients: 353 new and 44 returning, with the 3 people added.
+
+Whether those deleted appointments took place can't be read from the data: the status says Occurred,
+the deletion withdraws it, and the EHR doesn't record why. What the data shows for the 24 points to
+entry mistakes. Each was deleted within 3 days of being marked Occurred. For 21 of them, the September
+assessment was booked only after the deletion, and 21 went on to more sessions after it. All 24 September
+assessments were booked as a regular type 101 assessment, not the returning-client type. Account
+98150814 is typical: its July 29 assessment was marked Occurred that evening and deleted the next day,
+its Sept 1 assessment was booked on Aug 30, and therapy followed from Sept 8. Finance's query leaves
+deleted appointments out too. Only the EHR's change history, or the clinic, can say for certain.
 
 - **Where it lives:** `not is_deleted` in `counts_toward_1ac` and `counts_toward_1ab`.
 - **To reverse:** remove that condition.
