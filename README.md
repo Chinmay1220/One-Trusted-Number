@@ -34,7 +34,13 @@ each step and how it was checked.
 ## Run it
 
 You need Python 3.11 or later; I've run it on 3.12 and 3.14. DuckDB and its command-line tool come with
-the Python packages, so there's no server or cloud account to set up. From the repo folder:
+the Python packages, so there's no server or cloud account to set up.
+
+On Windows, clone into a folder whose path is under about 90 characters. dbt writes some files 160
+characters deep in the repo. Once a full path reaches 260 characters the build still works, but on a
+standard Windows setup PowerShell can't delete the folder.
+
+From the repo folder:
 
 ```powershell
 python -m venv .venv

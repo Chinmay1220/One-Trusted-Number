@@ -12,7 +12,8 @@ A control run first checks that every one of these tests passes, or only warns f
 unchanged copy. A coverage check then makes sure no custom test is left without a break: every singular
 test, every dbt_utils test, every test with a warning threshold and every unit test.
 
-The repo is never changed: everything happens under validation/.run/, which git ignores.
+The repo is never changed: everything happens under validation/.run/, which git ignores. The copy of the
+project is deleted when the script ends; results.json and the copy of the database stay.
 
 Run it after a default `dbt build` (no as_of), from the repo folder, with the project's environment:
     .venv\\Scripts\\python validation\\prove_tests_can_fail.py        (Windows)
@@ -560,6 +561,23 @@ def run_dbt(*args, vars=None):
                           errors="replace", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 
 
+def remove_tree(path):
+    """Delete a folder and everything in it. In a repo that sits in a deep folder, dbt writes some compiled
+    tests in the copy at paths over Windows' 260-character limit. dbt can do that, but Python's usual
+    delete can't remove them unless Windows has long paths enabled, so go through the extended-length
+    form of the path, which has no such limit."""
+    if not path.exists():
+        return
+    target = str(path.resolve())
+    if os.name == "nt" and not target.startswith("\\\\?\\"):
+        if target.startswith("\\\\"):
+            # A network path, \\server\share\..., takes the form \\?\UNC\server\share\....
+            target = "\\\\?\\UNC\\" + target[2:]
+        else:
+            target = "\\\\?\\" + target
+    shutil.rmtree(target)
+
+
 def prepare():
     if not BUILT_DB.exists():
         sys.exit("No database found: run dbt build first.")
@@ -567,8 +585,7 @@ def prepare():
         as_of = con.execute("select max(as_of) from first_appointments_monthly").fetchone()[0]
     if as_of is not None:
         sys.exit(f"The database was built with as_of {as_of}: run a default dbt build first.")
-    if RUN.exists():
-        shutil.rmtree(RUN)
+    remove_tree(RUN)
     shutil.copytree(ROOT, PROJECT, ignore=shutil.ignore_patterns(
         ".git", ".venv", "target", "logs", "validation", "*.duckdb", "*.duckdb.wal", "*.duckdb.tmp",
         "__pycache__", ".user.yml"))
@@ -707,6 +724,17 @@ def main():
         sys.exit(f"Unknown breaks: {sorted(unknown)}")
 
     manifest = prepare()
+    try:
+        run_checks(manifest, breaks, args.only)
+    finally:
+        # Leave no copy of the project behind: dbt can write paths in it that are too long for Windows'
+        # usual tools to delete. Step out of the copy first, since a folder in use can't be deleted.
+        os.chdir(ROOT)
+        remove_tree(PROJECT)
+
+
+def run_checks(manifest, breaks, only):
+    """The control run, the coverage check and the breaks."""
     ids = test_ids(manifest)
     problems = []
 
@@ -715,7 +743,7 @@ def main():
     if missing:
         sys.exit(f"Tests named in the breaks but not in the project: {missing}")
 
-    if not args.only:
+    if not only:
         print("Control run on an unchanged copy...")
         fresh_copy()
         found, _ = statuses(named, ids)
@@ -751,7 +779,7 @@ def main():
         for problem in problems:
             print(f"  {problem}")
         sys.exit(1)
-    print("Every custom test can fail." if not args.only else "All selected breaks caught.")
+    print("Every custom test can fail." if not only else "All selected breaks caught.")
 
 
 if __name__ == "__main__":

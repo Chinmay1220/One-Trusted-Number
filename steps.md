@@ -1111,6 +1111,17 @@ no dbt packages. Then I ran every other command the README lists.
 - **The README named only the Python version I built with.** A plain `python` here is 3.14, not 3.12.
   Everything installed and built on 3.14 with identical results, so the README now says it has run on
   both.
+- **The break script couldn't run twice in a deep folder.** Its copy of the project sits 24 characters
+  deeper than the repo, so once the repo's own path passes 74 characters, some files dbt writes in the
+  copy have full paths of 260 characters or more. On a standard Windows setup Python's usual delete
+  can't remove those, so the next run stopped at its first step, clearing the old copy, with
+  WinError 3. The script now deletes through Windows' extended-length paths, which have no such limit,
+  in local and network folders, and it removes its copy of the project when it ends. `results.json`
+  and the copy of the database stay.
+- **A deep clone couldn't be deleted the usual way.** dbt writes some files 160 characters deep in the
+  repo, so once the repo's own path passes 98 characters, their full paths reach 260. The build still
+  works, but PowerShell can't delete the folder. The README now says, before the commands, to clone
+  into a folder whose path is under about 90 characters.
 
 **Commands**
 
@@ -1134,5 +1145,29 @@ cd One-Trusted-Number
 - **Scripts blocked:** in a PowerShell started with scripts disabled, as on a new Windows install,
   activation fails with Windows' usual error. The README's one-line fix lets it activate, and only in
   that window.
+- **After the step 11 commit was pushed:** a second fresh clone of it gave the same results: every
+  pinned version installed, 206 pass, 15 warn and 0 errors, 394, 374 and 587, and a clean `git status`.
+- **The break script in deep folders:**
+  - in a clone at a 96-character path, the script as first committed caught its break but left 2 files
+    of 260 characters or more behind, the longest 281, and its second run stopped with WinError 3;
+  - in a clone at a 98-character path, after the first version had left the same kind of leftover (the
+    longest file 283 characters), the fixed script ran twice. Each run caught its break, left no copy
+    of the project and kept `results.json`. No path in the clone then reached 260 characters, and
+    PowerShell deleted the whole clone;
+  - on a local folder and a network folder with files whose full paths are 380 and 394 characters,
+    Python's usual delete failed and the script's delete removed everything. My first version of the
+    fix failed on the network folder (WinError 123, an invalid name), so network paths now get their
+    own extended form.
+- **A deeper folder:** in a clone at a 108-character path, `dbt build` gave 206 pass, 15 warn and 0
+  errors with 17 files at 260 characters or more, and PowerShell couldn't delete the folder.
+- **The fix, in the working folder:** `dbt build` gave 206 pass, 15 warn and 0 errors, and the full
+  break script caught 71 of 71 with a clean control run and coverage check, then removed its copy of
+  the project.
+- **From a fresh clone again:** I cloned `main` from GitHub into a 98-character path, copied in the
+  changed README and break script, and followed the README on Python 3.14. Every pinned version
+  installed and `dbt build` gave 206 pass, 15 warn and 0 errors. The full break script gave 52 pass and
+  15 warn on the unchanged copy, found a break for all 67 custom tests and caught 71 of 71. A second
+  run worked and left no copy behind. `git status` showed only the two changed files, and PowerShell
+  deleted the clone.
 - **Not tested:** macOS and Linux. The commands there differ only in how the environment is activated,
   which the README gives.
