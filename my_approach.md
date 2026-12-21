@@ -79,7 +79,8 @@ A few ideas from the other options are built in:
 - explicit column mapping and tests, so a renamed column fails loudly instead of silently
 - a bridge from each team's number to the new one
 
-Fixing the problems at their source, and running the pipeline on a schedule, go on the next-steps list.
+Fixing the problems at their source, and running the pipeline on a schedule, go on the
+[next-steps list](README.md#what-id-do-next).
 
 ## 4. Build in small, checked steps
 
@@ -94,7 +95,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 7. Choose the definition | Show the September number under each open choice, then decide | Done |
 | 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | Done |
 | 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | Done |
-| 10. Write-ups | The note to the finance lead, next steps and the README | To do |
+| 10. Write-ups | The note to the finance lead, next steps and the README | Done |
 | 11. Fresh-clone run | Clone the repo, follow the README, get the same numbers | To do |
 
 Each step ends with a check, and I move on only when it passes. Each finished step is committed on its
@@ -122,6 +123,7 @@ own and recorded in [steps.md](steps.md).
 - **Keep facts, assumptions and decisions apart.** Each assumption and decision is written down with
   where it lives in the code and how to reverse it.
 - **Numbers come from the model.** The reconciliation, the note to the finance lead and the README
-  quote model output, never hand-typed figures.
+  quote model output, never hand-typed figures, and `assert_write_ups_quote_the_models` checks every
+  table of numbers in them against the models on each build.
 - **Treat it as patient data.** The data is synthetic, but examples use IDs, never names, and the marts
   carry ids only.

@@ -503,7 +503,7 @@ Five intermediate models in `models/intermediate/`, and one seed:
 
 ```powershell
 dbt build
-dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # the state at Finance's close
+dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"   # the state at Finance's close
 ```
 
 **Checks**
@@ -616,7 +616,7 @@ marts can be checked against logic written separately. It takes the same `as_of`
 
 ```powershell
 dbt build
-dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'           # as Finance saw it at close
+dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"           # as Finance saw it at close
 dbt compile --select check_first_appointments_from_scratch      # then run the compiled file with duckdb
 ```
 
@@ -705,8 +705,8 @@ dbt compile --select check_first_appointments_from_scratch      # then run the c
 
 ```powershell
 dbt build
-dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # at Finance's close
-dbt build --vars '{as_of: "2026-11-03 12:00:00+00"}'   # at the November close: September's final number
+dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"   # at Finance's close
+dbt build --vars "{as_of: '2026-11-03 12:00:00+00'}"   # at the November close: September's final number
 ```
 
 **Checks**
@@ -818,7 +818,7 @@ Bug fixes move Finance by +7 and Marketing by +133. Definition choices move Fina
 
 ```powershell
 dbt build
-dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # the bridges don't change; Finance's step 5 matches the close
+dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"   # the bridges don't change; Finance's step 5 matches the close
 duckdb one_trusted_number.duckdb -c "select * from rpt_reconciliation order by bridge, step_order"
 ```
 
@@ -1007,3 +1007,77 @@ duckdb one_trusted_number.duckdb -c "select * from rpt_data_quality order by iss
   five sources match their file headers, in order.
 - **`dbt build`:** 205 pass, 15 warn (the known problems, all explained in `rpt_data_quality`), 0
   errors. The baselines still give 369 and 234, and the trusted 1AC is 394.
+
+## 15. Build step 10: write-ups (done)
+
+**What I built**
+
+- **[README.md](README.md):** a new front page above the brief, which stays unchanged below a rule. It
+  covers:
+  - the answer: September's key numbers in one table
+  - where each deliverable is
+  - how to run the project, see the results, rebuild it at a moment, run the original queries and prove
+    the tests
+  - the definition, and why it serves both teams
+  - the reconciliation in one table, with its main causes
+  - the decisions and assumptions, each with the evidence behind it
+  - how the project is built, and how it's tested
+  - the known data problems that can change the number
+  - how each feed would load incrementally in production
+  - what I'd do next
+- **[docs/note_to_finance_lead.md](docs/note_to_finance_lead.md):** the half-page note. A five-row table
+  takes Finance's 369 to 394. Then come the three bugs, what changed after the close, Marketing's 234 in
+  two sentences, and three recommendations. It mentions no ids or names.
+- **`assert_write_ups_quote_the_models`:** a test that reads the four write-ups and checks every table of
+  numbers in them against the models.
+  - In the default build it checks 89 table rows: 32 in the README, 5 in the note, 23 in the
+    reconciliation and 29 in the definition.
+  - In a build at Finance's close it checks the 26 numbers in the At close columns of
+    docs/definition.md.
+  - A row is found by its labels and checked by its numbers, which may be bold or followed by words
+    ("376 people"). A cell the build can't know, such as September's number at the November close in
+    the default build, is skipped.
+  - Numbers in sentences aren't covered. I checked those by hand against the models.
+- **Three new breaks** in `validation/prove_tests_can_fail.py`, one for each way a write-up can go stale:
+  - a number changed in the README;
+  - a number changed in the model but not in the documents;
+  - a number changed in an At close column of docs/definition.md, in a copy rebuilt at the close.
+
+**Loopholes closed while building**
+
+- **The documented `as_of` command failed in PowerShell.** Windows PowerShell 5.1 drops the inner double
+  quotes of `--vars '{as_of: "…"}'`, so dbt received invalid YAML. I had only run it in Git Bash, where
+  it works. Every copy now uses `--vars "{as_of: '…'}"`, which works in PowerShell, cmd and bash: in
+  `dbt_project.yml`, `docs/definition.md` and the commands in this file.
+- **The write-ups could go stale without anyone noticing.** "Numbers come from the model" was a
+  promise, not a check. Now a change in the data or the logic that moves a quoted number fails the
+  build until the document is updated.
+- **A missing number can't pass silently.** If a model has no value for a number a document quotes,
+  for example because the month isn't built, that row fails instead of being skipped.
+
+**Commands**
+
+```powershell
+dbt build
+dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"     # also checks the At close columns of docs/definition.md
+.venv\Scripts\python validation\prove_tests_can_fail.py
+```
+
+**Checks**
+
+- **`dbt build`:** 206 pass, 15 warn (the known problems), 0 errors, both by default and at Finance's
+  close. The new test passed in both, checking 89 rows and 26 rows.
+- **Tests can fail:** the script made 71 breaks, and all 71 were caught, including the three new ones.
+  The coverage check found 67 custom tests (16 singular tests, 44 dbt_utils tests and tests with warning
+  thresholds, and 7 unit tests), none without a break. On an unchanged copy, 52 of these tests pass and
+  15 warn for known issues.
+- **Every number in a sentence** was checked against the models. For example: the 2,026 archive dates
+  and 27 CRM updates stamped at the extract moment, the 19 late rows that record a status or a deletion
+  from before it, 42,856 accounts making 42,248 people, and the rise of 3–8% after each close over the
+  past year.
+- **The brief is unchanged:** the end of the README matches the original in git, byte for byte.
+- **Links:** all 30 relative links in the README, the docs, my_approach.md and this file lead to a file,
+  and every #anchor matches a heading.
+- **Half a page:** the note is 264 words and a five-row table. The first draft ran to 310 words.
+- **Privacy:** no mart or report has a column holding a name, birth date, email or phone number, as the
+  README says.

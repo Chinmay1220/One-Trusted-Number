@@ -502,6 +502,30 @@ BREAKS = [
              f"where rowid = {first_row('rpt_data_quality', 'watched_by_tests is not null')}"],
     ),
 
+    # Write-ups: README.md and docs/ are copied with the project, so a patch changes the copy only
+    Break(
+        name="write_up_number_stale",
+        what="the README's table of key numbers shows 21 returning clients instead of 20",
+        tests=["assert_write_ups_quote_the_models"],
+        patches=[("README.md", "| Returning clients | 20 |", "| Returning clients | 21 |")],
+    ),
+    Break(
+        name="model_moves_under_write_ups",
+        what="September's 1AB in the monthly table moves by one, and the documents still quote the old number",
+        tests=["assert_write_ups_quote_the_models"],
+        changes=["first_appointments_monthly"],
+        sql=["update first_appointments_monthly set first_appointments_booked = first_appointments_booked + 1 "
+             "where month = date '2026-09-01'"],
+    ),
+    Break(
+        name="write_up_stale_at_close",
+        what="docs/definition.md shows 357 new clients at Finance's close instead of 356 (built at the close)",
+        tests=["assert_write_ups_quote_the_models"],
+        patches=[("docs/definition.md", "| New clients | 356 | 374 |", "| New clients | 357 | 374 |")],
+        rebuild=["+first_appointments_monthly", "+rpt_definition_options"],
+        vars={"as_of": "2026-10-03 12:00:00+00"},
+    ),
+
     # Macros
     Break(
         name="dates_in_session_timezone",

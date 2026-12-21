@@ -202,16 +202,16 @@ Freezing the number at close would undercount every month by 4–8%. Updating it
 fixed number. So I'd publish each month at close as preliminary, with the assessments still awaiting a
 status beside it, and make it final at the next close.
 
-- **Where it lives:** the `as_of` variable. `dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'`
-  reproduces Finance's close, and `"2026-11-03 12:00:00+00"` gives September's final figure.
+- **Where it lives:** the `as_of` variable. `dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"`
+  reproduces Finance's close, and `'2026-11-03 12:00:00+00'` gives September's final figure.
 - **To reverse:** to freeze at close, publish the close build as final.
 
 ## Reproducing the numbers
 
 ```powershell
 dbt build                                              # every row in the files
-dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # at Finance's close
-dbt build --vars '{as_of: "2026-11-03 12:00:00+00"}'   # at the November close
+dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"   # at Finance's close
+dbt build --vars "{as_of: '2026-11-03 12:00:00+00'}"   # at the November close
 ```
 
 Then query `rpt_definition_options` and `first_appointments_monthly`. Set the `report_month` variable to

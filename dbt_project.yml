@@ -25,7 +25,7 @@ vars:
   # Point in time the models reflect. Empty (the default) uses every row in the files. Rows keep
   # arriving after the extract moment: some record statuses set before it, so the extract is not a
   # safe cut-off. Pass a moment to see the data as it stood then, e.g. Finance's month-end close:
-  #   dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'
+  #   dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"
   as_of: ""
   # Reporting timezone (glossary: report dates in America/New_York).
   report_tz: "America/New_York"
