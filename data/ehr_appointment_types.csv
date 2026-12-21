@@ -1,0 +1,9 @@
+id,name,cpt_category,is_billable,is_group
+101,Initial Assessment,initial_assessment,true,false
+102,Initial Assessment - Returning Client,initial_assessment,true,false
+201,Individual Therapy 53 min,individual_therapy,true,false
+202,Individual Therapy 38 min,individual_therapy,true,false
+301,Group Therapy,group_therapy,true,true
+401,Family / Couples Session,family_couples,true,false
+501,Peer Support Check-in,peer_support,false,false
+601,Intake Consultation (Free),,false,false
