@@ -272,3 +272,46 @@ dbt show --inline "select count(*) from {{ source('ehr', 'ehr_clients') }}"
   same names in the same order, and every column is read as text and has a description. This check
   becomes a permanent dbt test with the other tests.
 - `dbt parse` passes. Its only warning is still the expected one about layers with no models yet.
+
+## 8. Build step 3: reproduce 369 and 234 (done)
+
+**What I did**
+
+- Ran both original query files, unchanged, with the DuckDB command-line tool, as the brief describes.
+- Rebuilt both queries as dbt models in `models/reports/baseline/`:
+  - `baseline_finance_clients`: one row per client that Finance's query counts.
+  - `baseline_marketing_contacts`: one row per contact that Marketing's query counts, with its EHR
+    client id.
+- Kept the logic unchanged. The models read the raw sources directly, not the staging models, so
+  nothing in the cleaning can change their result. Only three things differ from the original files:
+  1. The `read_csv(...)` calls are `source()` references. For Finance they compile to exactly the same
+     calls. Marketing's original reads both CRM exports in one call with `union_by_name = true`; the
+     model combines the two sources with `UNION ALL BY NAME`, which matches columns by name the same
+     way. The incremental export's links therefore still land in the ignored `ehr_patient_id` column.
+  2. The final select returns the clients or contacts each query counts, instead of the count, so the
+     reconciliation can show exactly who moves at each step. Counting the rows gives the original
+     number.
+  3. The trailing semicolon is gone, as dbt requires.
+- Added tests: `client_id` and `contact_id` are unique and never null, and
+  `tests/assert_baselines_reproduce_original_queries.sql` fails unless the models give 369 and 234.
+
+**Commands**
+
+```powershell
+duckdb -f queries/finance_first_appointments.sql     # bash or cmd: duckdb < queries/...
+duckdb -f queries/marketing_first_appointments.sql
+dbt build
+```
+
+**Checks**
+
+| Team | Original file, DuckDB command-line tool | dbt model |
+|---|---|---|
+| Finance | 369 | 369 clients |
+| Marketing | 234 | 234 contacts (229 distinct clients) |
+
+- `dbt build`: all 7 pass: both models, the uniqueness and not-null tests, and the reproduction test.
+- A diff of each compiled model against its original file, ignoring comments and blank lines, shows
+  only the changes listed above.
+- The only warning is the expected one about layers with no models yet, now staging, intermediate and
+  marts.

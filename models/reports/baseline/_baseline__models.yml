@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: baseline_finance_clients
+    description: >
+      The clients Finance's original query counts as first appointments for September 2026:
+      queries/finance_first_appointments.sql rebuilt in dbt with its logic unchanged. One row per
+      counted client, so the row count is Finance's number. It reads the raw sources directly, on
+      purpose, and is the starting point of the Finance reconciliation bridge.
+    columns:
+      - name: client_id
+        description: EHR client id, as text, exactly as the original query reads it.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: baseline_marketing_contacts
+    description: >
+      The CRM contacts Marketing's original query counts as first appointments for September 2026:
+      queries/marketing_first_appointments.sql rebuilt in dbt with its logic unchanged. One row per
+      counted contact, so the row count is Marketing's number. It reads the raw sources directly, on
+      purpose, and is the starting point of the Marketing reconciliation bridge.
+    columns:
+      - name: contact_id
+        description: CRM contact id.
+        data_tests:
+          - unique
+          - not_null
+      - name: ehr_client_id
+        description: EHR client id from the contact's link in the full CRM export.

@@ -82,7 +82,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 |---|---|---|
 | 1. Set up the project | Python environment, pinned versions, dbt and DuckDB configuration | Done |
 | 2. Connect the sources | Each CSV becomes a dbt source, read as text, with every column described | Done |
-| 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic | To do |
+| 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic | Done |
 | 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | To do |
 | 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | To do |
 | 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | To do |
