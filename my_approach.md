@@ -83,7 +83,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 1. Set up the project | Python environment, pinned versions, dbt and DuckDB configuration | Done |
 | 2. Connect the sources | Each CSV becomes a dbt source, read as text, with every column described | Done |
 | 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic | Done |
-| 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | To do |
+| 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | Done |
 | 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | To do |
 | 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | To do |
 | 7. Choose the definition | Show the September number under each open choice, then decide | To do |
@@ -102,6 +102,8 @@ own and recorded in [steps.md](steps.md).
   changes.
 - **Flag problems; don't drop rows.** A bad record stays visible, with a flag saying why it's excluded.
 - **Every known problem gets a test.** Known issues warn; new or growing ones fail the build.
+- **Results don't depend on the machine.** The database session runs in UTC, and every New York date
+  is converted explicitly, so the numbers are the same wherever the project runs.
 - **Keep facts, assumptions and decisions apart.** Each assumption and decision is written down with
   where it lives in the code and how to reverse it.
 - **Numbers come from the model.** The reconciliation, the note to the finance lead and the README

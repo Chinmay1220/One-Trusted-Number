@@ -315,3 +315,91 @@ dbt build
   only the changes listed above.
 - The only warning is the expected one about layers with no models yet, now staging, intermediate and
   marts.
+
+## 9. Build step 4: staging models (done)
+
+**What I built**
+
+One staging model per source, in `models/staging/`. Each renames, casts and cleans its file, and flags
+known problems instead of dropping rows.
+
+| Model | Rows | What it does |
+|---|---|---|
+| `stg_ehr__clients` | 42,856 | Parses dates and timestamps, lowercases emails, and normalizes phones to `+1XXXXXXXXXX` with the extension kept separately. Flags internal and test accounts, deleted and archived accounts, bulk-stamped archive dates, accounts created after the extract, and missing or non-North-American timezones. |
+| `stg_ehr__appointment_versions` | 181,990 | Removes the 913 exact duplicate rows and parses every timestamp to an exact instant. Adds the start and booking date and month in New York time. Flags deleted versions, versions loaded after the extract, and starts recorded in Dhaka time. |
+| `stg_ehr__appointment_types` | 8 | Types the flags, and marks the initial assessments (101, 102) and the returning-client assessment (102). |
+| `stg_crm__contact_versions` | 60,899 | Combines both CRM exports with an explicit column list, mapping `ehr_patient_id` to `ehr_client_id`. Unpacks emails and phones from JSON. Flags linked, deleted and contact-less rows, and contacts created after the extract. |
+
+Shared rules live in macros:
+
+- `macros/timestamps.sql`: parse EHR and UTC timestamps, take dates and months in the reporting timezone,
+  and the extract moment.
+- `macros/phones.sql`: phone normalization and extensions.
+
+Two project settings changed:
+
+- `profiles.yml`: the DuckDB session timezone is pinned to UTC (see the first problem below).
+- `dbt_project.yml`: every test keeps its failing rows in the database (schema `main_dbt_test__audit`),
+  so warnings can be inspected, not just counted.
+
+**Tests**
+
+- Keys are unique and never null, status and export names take only known values, and every
+  appointment's client and type exist.
+- Rules that must always hold:
+  - every phone number normalizes
+  - a status and its change time are set together
+  - `external_id` matches the EHR link
+  - CRM phones are `+1` and 10 digits
+  - only types 101 and 102 are initial assessments, since a new one changes the metric and needs a
+    decision first
+  - an appointment's `is_group` matches its type's
+- Eight known problems warn at today's count, and fail the build if they grow:
+
+  | Known problem | Count |
+  |---|---|
+  | Archive dates stamped at the extract moment | 2,026 clients |
+  | Clients created after the extract | 9 |
+  | Client timezone set to Asia/Dhaka | 50 clients |
+  | Appointment versions loaded after the extract | 2,438 |
+  | Appointment starts recorded in Dhaka time | 428 versions |
+  | CRM links to EHR clients that don't exist | 92 versions |
+  | Contacts with no email and no phone | 315 versions |
+  | Contacts created after the extract | 21 |
+
+**Problems found and fixed while building**
+
+- **Results depended on the machine's timezone.** DuckDB's session timezone defaults to the computer's
+  (America/New_York here), and some date functions use it silently. I pinned the session to UTC and
+  convert to New York explicitly in macros. The New York dates came out identical under UTC, Los Angeles
+  and Tokyo sessions.
+- **"test" in a name doesn't mean a test account.** One real client's email starts with "test". Test
+  accounts are matched on their exact pattern, `ops-testing+N@clinic.internal`, instead.
+- **JSON operator precedence.** In DuckDB, `j->>'email' = ''` means `j->>('email' = '')`. The models
+  unpack JSON with a typed `from_json` instead of comparing `->>` results.
+- **Two DuckDB syntax details.** `%z` doesn't accept a trailing `Z`, so UTC timestamps are parsed
+  explicitly. List lambdas use the newer `lambda x:` form, because the arrow form is deprecated.
+- **Marketing's internal-email filter removes nobody.** No CRM contact has a `@clinic.internal` email,
+  so internal accounts can only be identified on the EHR side.
+
+**Commands**
+
+```powershell
+dbt build
+dbt docs generate
+```
+
+**Checks**
+
+- Row counts as in the table above, with 93,961 distinct appointments and 56,827 distinct contacts.
+- Nothing is lost in parsing: column by column, every non-empty raw value has a parsed value.
+- Flag counts match the profiling. For example: 95 internal accounts, 20 test accounts, 2,026
+  bulk-stamped archive dates, and 42,326 normalized phones.
+- Boundary records: 900089266 (Aug 31, 7 pm Pacific) lands in August, and 900091027 (Sept 30, 8 pm New
+  York) lands in September.
+- Cleaned EHR values agree with the CRM's copy across 43,028 linked pairs. The exceptions are 1 phone,
+  from a contact linked to the wrong person, and 47 emails, where the same people use different
+  addresses.
+- `dbt build`: 42 pass, 8 warn (the known problems above), 0 errors. Both baselines still give 369 and
+  234 with the UTC session.
+- `dbt docs generate` succeeds, and every column of every model is documented.

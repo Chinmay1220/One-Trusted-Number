@@ -1,0 +1,105 @@
+version: 2
+
+# Tests on known data problems warn, and fail the build only if the problem grows beyond today's
+# count (error_if). Every other test fails the build on the first bad row.
+
+models:
+  - name: stg_crm__contact_versions
+    description: >
+      One row per contact per CRM export (full and incremental), combined with an explicit column list.
+      The incremental export's ehr_patient_id is mapped to ehr_client_id, so no link is lost. Emails and
+      phones are unpacked from JSON into lists. A contact updated after the full export appears in both
+      exports; its latest version is picked in the intermediate layer.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [contact_id, export_name]
+      - dbt_utils.expression_is_true:
+          name: stg_crm__contact_versions_external_id_matches_link
+          description: external_id is always ehr_ followed by the EHR link, or empty when there's no link.
+          arguments:
+            expression: "external_id is not distinct from ('ehr_' || ehr_client_id)"
+      - dbt_utils.expression_is_true:
+          name: stg_crm__contact_versions_phones_are_plus1_and_10_digits
+          description: Every CRM phone is +1 followed by 10 digits.
+          arguments:
+            expression: "len(list_filter(phones, lambda p: not regexp_full_match(p, '[+]1[0-9]{10}'))) = 0"
+      - dbt_utils.expression_is_true:
+          name: stg_crm__contact_versions_known_issue_no_email_or_phone
+          description: Known problem, 315 versions. A contact with neither an email nor a phone.
+          arguments:
+            expression: "not has_no_email_or_phone"
+          config:
+            warn_if: ">0"
+            error_if: ">315"
+      - dbt_utils.expression_is_true:
+          name: stg_crm__contact_versions_known_issue_created_after_extract
+          description: Known problem, 21 contacts. Created after the extract moment.
+          arguments:
+            expression: "not is_created_after_extract"
+          config:
+            warn_if: ">0"
+            error_if: ">21"
+    columns:
+      - name: contact_id
+        description: CRM contact id (a 24-character hex ObjectId).
+        data_tests:
+          - not_null
+      - name: export_name
+        description: Which export the row came from, full or incremental.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['full', 'incremental']
+      - name: first_name
+        description: First name.
+      - name: last_name
+        description: Last name.
+      - name: emails
+        description: The contact's email addresses, lowercased, in the order the CRM lists them. Can be empty.
+      - name: primary_email
+        description: The first email listed, or null.
+      - name: phones
+        description: The contact's phone numbers (+1 and 10 digits), in the order the CRM lists them. Can be empty.
+      - name: primary_phone
+        description: The first phone listed, or null.
+      - name: ehr_client_id
+        description: >
+          EHR client id, written once the lead becomes a client. Taken from ehr_client_id in the full
+          export and ehr_patient_id in the incremental export.
+        data_tests:
+          - relationships:
+              name: stg_crm__contact_versions_known_issue_link_to_missing_client
+              description: Known problem, 92 versions. The link points to an EHR client that doesn't exist.
+              arguments:
+                to: ref('stg_ehr__clients')
+                field: client_id
+              config:
+                warn_if: ">0"
+                error_if: ">92"
+      - name: external_id
+        description: ehr_ followed by ehr_client_id when linked.
+      - name: created_at
+        description: When the contact was created.
+        data_tests:
+          - not_null
+      - name: updated_at
+        description: >
+          Last update time. In the full export, some values were replaced by the export's cut-off time.
+        data_tests:
+          - not_null
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: is_linked
+        description: The contact carries an EHR client id.
+      - name: is_deleted
+        description: This version marks the contact as soft-deleted.
+      - name: has_no_email_or_phone
+        description: The contact has neither an email nor a phone.
+      - name: has_internal_email
+        description: >
+          One of the contact's emails is on @clinic.internal. No contact has one, so Marketing's filter
+          on it removes nobody.
+      - name: is_created_after_extract
+        description: Created after the extract moment, which shouldn't be possible.

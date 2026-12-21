@@ -1,0 +1,228 @@
+version: 2
+
+# Tests on known data problems warn, and fail the build only if the problem grows beyond today's
+# count (error_if). Every other test fails the build on the first bad row.
+
+models:
+  - name: stg_ehr__clients
+    description: >
+      One row per EHR client account, typed and cleaned, with flags for the known problems. No rows are
+      dropped. Timestamps are exact instants, and phone numbers are normalized to +1 and 10 digits.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__clients_every_phone_normalizes
+          description: Every phone number entered reduces to +1 and 10 digits.
+          arguments:
+            expression: "phone_raw is null or phone is not null"
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__clients_known_issue_archived_at_extract
+          description: Known problem, 2,026 accounts. Archive dates stamped in bulk at the extract moment.
+          arguments:
+            expression: "not is_archived_at_extract"
+          config:
+            warn_if: ">0"
+            error_if: ">2026"
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__clients_known_issue_created_after_extract
+          description: Known problem, 9 accounts. Created after the extract moment.
+          arguments:
+            expression: "not is_created_after_extract"
+          config:
+            warn_if: ">0"
+            error_if: ">9"
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__clients_known_issue_timezone_outside_north_america
+          description: Known problem, 50 accounts. Timezone set to Asia/Dhaka.
+          arguments:
+            expression: "not is_timezone_outside_north_america"
+          config:
+            warn_if: ">0"
+            error_if: ">50"
+    columns:
+      - name: client_id
+        description: EHR client id. Unique per account; one person can hold several accounts.
+        data_tests:
+          - unique
+          - not_null
+      - name: first_name
+        description: First name, as entered.
+      - name: last_name
+        description: Last name, as entered.
+      - name: date_of_birth
+        description: Date of birth. Test accounts use the placeholder 2000-01-01.
+        data_tests:
+          - not_null
+      - name: email
+        description: Email address, lowercased and trimmed.
+        data_tests:
+          - not_null
+      - name: email_domain
+        description: The part of the email after the @.
+      - name: phone_raw
+        description: Phone number exactly as entered.
+      - name: phone
+        description: >
+          Phone number normalized to +1 followed by 10 digits, the CRM's format. Null when no number
+          was entered.
+      - name: phone_extension
+        description: Extension digits, when the number was entered with one (e.g. "ext. 2").
+      - name: timezone
+        description: Client's IANA timezone, if set.
+      - name: created_at
+        description: When the account was created.
+        data_tests:
+          - not_null
+      - name: updated_at
+        description: >
+          Last update time. It only ever equals created_at, archived_at or deleted_at, so it doesn't
+          show edits to other fields.
+        data_tests:
+          - not_null
+      - name: archived_at
+        description: When the client was archived (made inactive).
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: is_internal_account
+        description: >
+          Email on the clinic's own domain, @clinic.internal: the test accounts plus staff-style
+          accounts with ordinary names.
+      - name: is_test_account
+        description: A test account ("Test Patient", ops-testing+N@clinic.internal).
+      - name: is_deleted
+        description: The account is soft-deleted.
+      - name: is_archived
+        description: The account is archived.
+      - name: is_archived_at_extract
+        description: >
+          archived_at equals the extract moment (2026-11-01 06:00 UTC). These dates were stamped in bulk
+          and aren't real archive dates.
+      - name: is_created_after_extract
+        description: Created after the extract moment, which shouldn't be possible.
+      - name: is_timezone_missing
+        description: No timezone set.
+      - name: is_timezone_outside_north_america
+        description: Timezone set outside North America (in this data, only Asia/Dhaka).
+
+  - name: stg_ehr__appointment_versions
+    description: >
+      One row per loaded version of an appointment: the EHR load log, typed, with exact duplicate rows
+      removed. Each appointment's current state is rebuilt from these versions in the intermediate
+      layer. Report dates and months are in the reporting timezone (America/New_York).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [appointment_id, loaded_at]
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__appointment_versions_status_and_change_time_set_together
+          description: A status and its change time are always set, or left empty, together.
+          arguments:
+            expression: "(status is null) = (status_changed_at is null)"
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__appointment_versions_known_issue_loaded_after_extract
+          description: Known problem, 2,438 versions. Loaded after the extract moment.
+          arguments:
+            expression: "not is_loaded_after_extract"
+          config:
+            warn_if: ">0"
+            error_if: ">2438"
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__appointment_versions_known_issue_start_offset_outside_us
+          description: Known problem, 428 versions. Start recorded in Dhaka time.
+          arguments:
+            expression: "not is_start_offset_outside_us"
+          config:
+            warn_if: ">0"
+            error_if: ">428"
+    columns:
+      - name: appointment_id
+        description: Appointment id. Repeats across an appointment's versions.
+        data_tests:
+          - not_null
+      - name: client_id
+        description: EHR client id. Group sessions have one row per attendee.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ehr__clients')
+                field: client_id
+      - name: appointment_type_id
+        description: Appointment type.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ehr__appointment_types')
+                field: appointment_type_id
+      - name: is_group
+        description: Group session.
+      - name: start_at
+        description: Scheduled start, as an exact instant.
+        data_tests:
+          - not_null
+      - name: start_report_date
+        description: Date of the scheduled start, in the reporting timezone.
+      - name: start_report_month
+        description: First day of the month of the scheduled start, in the reporting timezone.
+      - name: booked_at
+        description: When the appointment was booked (created_at in the raw file).
+        data_tests:
+          - not_null
+      - name: booked_report_date
+        description: Date of booking, in the reporting timezone.
+      - name: booked_report_month
+        description: First day of the month of booking, in the reporting timezone.
+      - name: status
+        description: Occurred, Cancelled, No-Show, Re-Scheduled or Late Cancellation; null while not yet set.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Occurred', 'Cancelled', 'No-Show', 'Re-Scheduled', 'Late Cancellation']
+      - name: status_changed_at
+        description: When the status was last set.
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: loaded_at
+        description: When this version was loaded.
+        data_tests:
+          - not_null
+      - name: is_deleted
+        description: This version marks the appointment as soft-deleted.
+      - name: is_loaded_after_extract
+        description: Loaded after the extract moment.
+      - name: is_start_offset_outside_us
+        description: >
+          The start was recorded with a positive UTC offset, outside every US timezone (in this data,
+          Dhaka time).
+
+  - name: stg_ehr__appointment_types
+    description: One row per appointment type, typed, with flags for the initial assessment types.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: stg_ehr__appointment_types_initial_assessments_are_101_and_102
+          description: >
+            Only types 101 and 102 are initial assessments. A new initial-assessment type fails the
+            build: it changes what the metric counts and needs a decision first (first-time or
+            returning client?).
+          arguments:
+            expression: "is_initial_assessment = (appointment_type_id in ('101', '102'))"
+    columns:
+      - name: appointment_type_id
+        description: Appointment type id.
+        data_tests:
+          - unique
+          - not_null
+      - name: appointment_type_name
+        description: Type name.
+        data_tests:
+          - not_null
+      - name: cpt_category
+        description: Grouping label (not an actual CPT code). Null for 601.
+      - name: is_billable
+        description: A type Finance treats as billable.
+      - name: is_group
+        description: A group session type.
+      - name: is_initial_assessment
+        description: cpt_category is 'initial_assessment', marking a first (intake) assessment.
+      - name: is_returning_client_assessment
+        description: Type 102, the initial assessment for a returning client.

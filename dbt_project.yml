@@ -30,6 +30,11 @@ vars:
   # First day of the month being reconciled.
   report_month: "2026-09-01"
 
+data_tests:
+  # Keep the failing rows of every test in the database (schema main_dbt_test__audit), so warnings
+  # can be inspected, not just counted.
+  +store_failures: true
+
 models:
   one_trusted_number:
     staging:

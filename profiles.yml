@@ -7,3 +7,7 @@ one_trusted_number:
       type: duckdb
       path: one_trusted_number.duckdb
       threads: 4
+      settings:
+        # Pin the session timezone so results never depend on the machine running dbt. Models
+        # convert to the reporting timezone explicitly (see macros/timestamps.sql).
+        TimeZone: UTC
