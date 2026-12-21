@@ -1,0 +1,56 @@
+version: 2
+
+seeds:
+  - name: person_match_overrides
+    description: >
+      Manual decisions on whether two EHR accounts belong to the same person. same_person merges a pair
+      the automatic rule misses, different_people keeps apart a pair it matches, and pending marks a
+      pair waiting for a decision (not merged meanwhile). Ids only, no names.
+    config:
+      column_types:
+        client_id_a: varchar
+        client_id_b: varchar
+        decision: varchar
+        note: varchar
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [client_id_a, client_id_b]
+      - dbt_utils.expression_is_true:
+          name: person_match_overrides_pair_of_two_accounts
+          description: A pair names two different accounts.
+          arguments:
+            expression: "client_id_a <> client_id_b"
+      - dbt_utils.expression_is_true:
+          name: person_match_overrides_pending_decisions
+          description: Pairs still waiting for a decision (4 today). They count as separate people meanwhile.
+          arguments:
+            expression: "decision <> 'pending'"
+          config:
+            severity: warn
+    columns:
+      - name: client_id_a
+        description: One account of the pair.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ehr__clients')
+                field: client_id
+      - name: client_id_b
+        description: The other account of the pair.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ehr__clients')
+                field: client_id
+      - name: decision
+        description: same_person, different_people or pending.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['same_person', 'different_people', 'pending']
+      - name: note
+        description: Why the pair is listed, and the evidence for the decision.

@@ -30,3 +30,23 @@
 {% macro extract_at() -%}
     cast('{{ var("extract_at") }}' as timestamptz)
 {%- endmacro %}
+
+{# The point in time the models reflect, as an instant. When the as_of variable is empty (the default)
+   this is 'infinity', so a filter such as loaded_at <= as_of() keeps every row.
+   The value is checked when the SQL is compiled, so a bad one stops any dbt command (a view would
+   otherwise be created and fail only when queried). It must carry its UTC offset, so it can't be read
+   in the session's timezone: 2026-10-03 12:00:00+00, 2026-10-03T08:00:00-04:00 or 2026-10-03T12:00:00Z. #}
+{% macro as_of() -%}
+    {%- set value = var('as_of', '') | string | trim -%}
+    {%- if value in ('', 'None') -%}
+        cast('infinity' as timestamptz)
+    {%- else -%}
+        {%- set pattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([+-][0-9]{2}(:?[0-9]{2})?|Z)$' -%}
+        {%- if not modules.re.match(pattern, value) -%}
+            {{ exceptions.raise_compiler_error(
+                "Invalid as_of '" ~ value ~ "'. Give a timestamp with its UTC offset, e.g. 2026-10-03 12:00:00+00."
+            ) }}
+        {%- endif -%}
+        cast('{{ value }}' as timestamptz)
+    {%- endif -%}
+{%- endmacro %}

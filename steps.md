@@ -44,9 +44,11 @@ what it is, what each column means, size and format, a value-by-value check, and
   a change.
 - 913 rows are exact duplicates.
 - 246 appointments have rows loaded out of order. For 244 of them the latest row shows an empty status,
-  hiding the real one; 8 of those are completed visits.
+  hiding the real one; 8 of those are completed visits. (Build step 5 found 3 more, where a status row
+  loaded after the deletion: 249 in all.)
 - 3,030 past appointments were never given a status.
-- 590 appointments are deleted, and 476 of them are marked as completed.
+- 590 appointments are deleted, and 476 of them are marked as completed. (Build step 5 showed that 3
+  appointments that looked restored are deleted: 593 and 479.)
 - 220 statuses were corrected after the fact, so counts depend on when you look.
 - 2,455 rows were loaded after the extract date.
 - 224 appointments are stamped in Dhaka time.
@@ -194,7 +196,7 @@ The work happens on the `dbt-project` branch, with one commit per finished step.
   | Variable | Value | Meaning |
   |---|---|---|
   | `extract_at` | 2026-11-01 06:00 UTC | When the extracts were taken, inferred from records stamped at exactly that moment |
-  | `as_of` | same as `extract_at` | The moment the models reflect; set it to Finance's close to see the data as it stood then |
+  | `as_of` | same as `extract_at` (empty since build step 5: no cut-off) | The moment the models reflect; set it to Finance's close to see the data as it stood then |
   | `report_tz` | America/New_York | Reporting timezone, per the glossary |
   | `report_month` | 2026-09-01 | The month being reconciled |
 
@@ -403,3 +405,126 @@ dbt docs generate
 - `dbt build`: 42 pass, 8 warn (the known problems above), 0 errors. Both baselines still give 369 and
   234 with the UTC session.
 - `dbt docs generate` succeeds, and every column of every model is documented.
+
+## 10. Build step 5: intermediate models (done)
+
+**What the data showed first**
+
+I profiled the history behind each model before writing it:
+
+- **Each appointment version is a snapshot taken right after one event**: the booking, a status being
+  set, or the deletion. Every version loads 5 minutes to 7 hours after its own event, never before it.
+  All 93,961 appointments have exactly the versions this predicts: one booking, one per status, and one
+  deletion if deleted.
+- **So when versions load out of order, the stage is right and the load order is wrong.** 246 booking
+  rows loaded after the appointment's status; for 244 of them that empty row is the latest, hiding the
+  status. 3 status rows loaded after the appointment's deletion, making a deleted appointment look
+  restored. The earlier analysis had counted those 3 as restored. They're deleted: unlike every other
+  deleted appointment, they had no status row loaded before the deletion, so the late row is that
+  status row.
+- **Statuses are always corrected in load order** (220 corrections: 144 No-Show to Occurred, 76
+  Occurred to Cancelled). An appointment's client, type, start and booking time never change between
+  versions.
+- **Rows keep arriving after the extract moment**: 2,438 versions, loaded up to Nov 21. 2,419 are
+  bookings made after the extract, but 18 record statuses and 1 a deletion that happened before it.
+  Cutting at the extract would hide those 19 real outcomes, one of them a September visit.
+- **Duplicate accounts**: 610 groups of accounts share a name and date of birth (608 pairs and 2 trios,
+  1,222 accounts). 606 of them also share a phone or an email; in the other 4, one account has no phone
+  and the emails differ. There are no other near-matches: no accounts share a phone or email and a
+  birth date under different names, or a name and contact details under different birth dates. The 20
+  test accounts share one name, birth date and phone.
+- **CRM exports**: 4,072 contacts appear in both, and the incremental version is always the newer one.
+  Between the exports, links are only added (617 contacts), never removed or changed, and names, emails
+  and phones never change.
+
+**What I built**
+
+Five intermediate models in `models/intermediate/`, and one seed:
+
+| Model | Rows | What it does |
+|---|---|---|
+| `int_appointments__history` | 181,990 | Every version, with the stage it records (booking, status or deletion), a late-arrival flag and the period it was current (`valid_from`, `valid_to`). A version that records an earlier stage than one already loaded is a late arrival: kept and flagged, but never current. |
+| `int_appointments__current` | 93,961 | Each appointment's state as of `as_of`: the version current at that moment. Adds the version count, when the appointment first loaded, whether taking the latest row would show the wrong state (`is_out_of_order`), and whether the status was corrected. |
+| `int_crm_contacts__current` | 56,827 | Each contact's latest version across both exports. A tie would go to the incremental export. |
+| `int_clients__persons` | 42,856 accounts, 42,248 people | Groups duplicate accounts into people: same first name, last name and date of birth, plus a shared phone or email. Test accounts are never matched. The person id is the lowest client id in the group, which is the person's earliest account. |
+| `int_clients__crm_contacts` | 40,483 | One row per current contact that links to an EHR client, with the person behind it. Flags: client not found, client deleted, contact deleted, name mismatch, and how many contacts link to the same client. |
+| `person_match_overrides` (seed) | 4 | Manual match decisions: `same_person`, `different_people` or `pending`. It lists the 4 pairs that match only on name and birth date as pending, so they count as separate people until someone decides. |
+
+**Setting changed**
+
+- `as_of` is now empty by default, which means every row in the files. Step 1 had set it to the
+  extract moment, but that cut-off hides the 19 outcomes above.
+- The new `as_of()` macro gives `infinity` when the variable is empty. A value that is set is checked
+  when the SQL compiles: it must be a timestamp with its UTC offset, such as `2026-10-03 12:00:00+00`,
+  or every dbt command stops with a clear message.
+
+**Tests**
+
+- Keys are unique and never null, every appointment loaded by `as_of` has exactly one current row,
+  every account appears once in the persons model, and every link to an existing client carries its
+  person.
+- Rules the current-state logic relies on, which fail the build if broken:
+  - every late arrival is an old snapshot. A late version that repeats one already loaded, or a status
+    set after the deletion it arrived after, would be a real reversal (a cleared status or a restored
+    appointment), which the rule would wrongly ignore
+  - statuses load in the order they were set
+  - an appointment's client, type, start and booking time never change between versions
+  - the current state is the furthest stage loaded
+  - pairs decided as different people, or still pending, never end up as one person
+- Known problems and open items warn:
+
+  | Warning | Count |
+  |---|---|
+  | Versions that arrived late | 249 |
+  | Current contacts linked to EHR clients that don't exist | 88 |
+  | Clients with two linked contacts | 17 (34 contacts) |
+  | Contact whose name differs from its linked client's | 1 |
+  | Match decisions pending | 4 pairs |
+  | People with more than three accounts, a guard against bad matches | 0 |
+
+**Problems found and fixed while building**
+
+- **Cutting at the extract hid real statuses.** `as_of` now defaults to no cut-off, as described above.
+- **A malformed `as_of` passed `dbt run` silently.** DuckDB creates a view without evaluating it, so a
+  bad cast only failed when the view was queried. The macro now checks the value at compile time. It
+  also requires the UTC offset, so the value can't be read in the session's timezone.
+- **Ordering versions by load time is wrong, and so is ordering them by event time.** 18 statuses were
+  set before their appointment's booking time, so ordering by event time could rank a booking row above
+  its status. Ordering by stage avoids both problems.
+- **The 3 "restored" appointments are deleted.** The earlier analysis is corrected in section 2.
+- **Test accounts would have merged into one person.** They're kept out of matching.
+- **I proved each new rule test can fail.** On a copy of the database, I broke each rule once (a
+  restored appointment, a late status set after the deletion, a status loaded after a newer one, a
+  current row at an earlier stage, a missing current row, a merged pending pair, a changed start). Each
+  test returned rows.
+
+**Commands**
+
+```powershell
+dbt build
+dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # the state at Finance's close
+```
+
+**Checks**
+
+- **Independent recomputation:** I recomputed the current state, the persons and the current contacts
+  separately. They match the models with 0 differences, for the current state both by default and at
+  Finance's close.
+- **Fixed appointments:** 900091013 and 900091492 now show Occurred, 2 of the 8 completed visits that
+  were hidden. 900064103, 900067968 and 900091155 are deleted.
+- **Out of order:** taking the latest row shows the wrong state for 247 appointments (244 hidden
+  statuses and 3 undone deletions), or 233 at Finance's close.
+- **At Finance's close:** there are 85,513 current appointments, the same number of appointments
+  Finance's query sees, and every test passes.
+- **People:** 606 people hold more than one account (604 with two, 2 with three), so 1,214 accounts
+  become 606 people. Each person's id is their earliest account. The pending pairs and the test
+  accounts stay separate.
+- **CRM:** 40,483 contacts are linked. 88 link to clients that don't exist, 61 are deleted, 281 link to
+  deleted clients, and 1 links to a client with a different name. 355 people are linked through more
+  than one of their accounts.
+- **Machine independence:** all five models give identical results under UTC, Los Angeles and Tokyo
+  sessions.
+- **`dbt build`:** 87 pass, 13 warn (the 8 from step 4 and the 5 above), 0 errors. The baselines still
+  give 369 and 234.
+- **Docs:** `dbt docs generate` succeeds, and every column of every new model and the seed is
+  documented, in order.

@@ -24,7 +24,9 @@ names suggest. Three findings shaped the rest of the approach:
 - **The appointments file is a load log, not a list of appointments.** The loader writes a new row each
   time it sees a change, so an appointment's current state has to be rebuilt from its history. The
   latest row isn't always right: for 244 appointments, the latest row is an empty booking row loaded
-  after the real status, which hides it.
+  after the real status, which hides it, and for 3 more it's a status row loaded after the deletion.
+  Each row records one stage (booking, status, deletion), so the stage, not the load order, decides
+  which row is current.
 - **The two CRM exports name the EHR link differently.** The incremental export calls it
   `ehr_patient_id` instead of `ehr_client_id`. Any query that combines the files by column name silently
   loses every link in the newer export.
@@ -84,7 +86,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 2. Connect the sources | Each CSV becomes a dbt source, read as text, with every column described | Done |
 | 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic | Done |
 | 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | Done |
-| 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | To do |
+| 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | Done |
 | 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | To do |
 | 7. Choose the definition | Show the September number under each open choice, then decide | To do |
 | 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | To do |
@@ -102,6 +104,9 @@ own and recorded in [steps.md](steps.md).
   changes.
 - **Flag problems; don't drop rows.** A bad record stays visible, with a flag saying why it's excluded.
 - **Every known problem gets a test.** Known issues warn; new or growing ones fail the build.
+- **Rules rest on evidence, and their assumptions are tested.** A fix such as ignoring rows that
+  arrive late is backed by a check of the whole history, and by tests that fail if the data stops
+  fitting the assumption behind it, instead of silently giving a wrong answer.
 - **Results don't depend on the machine.** The database session runs in UTC, and every New York date
   is converted explicitly, so the numbers are the same wherever the project runs.
 - **Keep facts, assumptions and decisions apart.** Each assumption and decision is written down with

@@ -1,0 +1,324 @@
+version: 2
+
+# Tests on known data problems warn, and fail the build only if the problem grows beyond today's
+# count (error_if). Every other test fails the build on the first bad row.
+
+models:
+  - name: int_appointments__history
+    description: >
+      Every loaded version of every appointment, with the out-of-order fix applied. Each version is a
+      snapshot taken right after one event and records one stage: booking, status or deletion. A version
+      that records an earlier stage than one already loaded arrived late (e.g. the booking row loaded
+      after the status row). It is kept and flagged, but never becomes current. valid_from and valid_to
+      give the period each version was current, so the state at any moment can be read off.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [appointment_id, version_number]
+      - dbt_utils.expression_is_true:
+          name: int_appointments__history_only_late_arrivals_are_never_current
+          description: >
+            A late arrival has no validity period. Every other version becomes current the moment it
+            loads, and stops being current later than that.
+          arguments:
+            expression: >
+              (valid_from is null) = is_late_arrival
+              and (valid_from is null or valid_from = loaded_at)
+              and (valid_to is null or valid_to > valid_from)
+      - dbt_utils.expression_is_true:
+          name: int_appointments__history_known_issue_late_arrivals
+          description: >
+            Known problem, 249 versions: 246 booking rows loaded after the appointment's status, and 3
+            status rows loaded after its deletion. They are never used as the current state.
+          arguments:
+            expression: "not is_late_arrival"
+          config:
+            warn_if: ">0"
+            error_if: ">249"
+    columns:
+      - name: appointment_id
+        description: Appointment id.
+        data_tests:
+          - not_null
+      - name: version_number
+        description: The version's position in load order, starting at 1.
+        data_tests:
+          - not_null
+      - name: version_stage
+        description: >
+          What the version records: booking (no status, not deleted), status (a status was set or
+          corrected) or deletion (soft-deleted; the status is carried over).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['booking', 'status', 'deletion']
+      - name: stage_order
+        description: The stage as a number for ordering - 1 booking, 2 status, 3 deletion.
+      - name: is_late_arrival
+        description: >
+          The version records an earlier stage than a version already loaded, so it is an old snapshot
+          that arrived late. It is never current.
+      - name: valid_from
+        description: When the version became current (its load time). Null for late arrivals.
+      - name: valid_to
+        description: >
+          When the next version that isn't a late arrival loaded, ending this one. Null while the
+          version is current, and for late arrivals.
+      - name: client_id
+        description: EHR client id.
+      - name: appointment_type_id
+        description: Appointment type.
+      - name: is_group
+        description: Group session.
+      - name: start_at
+        description: Scheduled start, as an exact instant.
+      - name: start_report_date
+        description: Date of the scheduled start, in the reporting timezone.
+      - name: start_report_month
+        description: First day of the month of the scheduled start, in the reporting timezone.
+      - name: booked_at
+        description: When the appointment was booked.
+      - name: booked_report_date
+        description: Date of booking, in the reporting timezone.
+      - name: booked_report_month
+        description: First day of the month of booking, in the reporting timezone.
+      - name: status
+        description: The status this version records; null while not yet set.
+      - name: status_changed_at
+        description: When the status was last set.
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: loaded_at
+        description: When this version was loaded.
+      - name: is_deleted
+        description: This version marks the appointment as soft-deleted.
+      - name: is_loaded_after_extract
+        description: Loaded after the extract moment.
+      - name: is_start_offset_outside_us
+        description: The start was recorded with a UTC offset outside every US timezone (Dhaka time).
+
+  - name: int_appointments__current
+    description: >
+      One row per appointment, in the state it was in as of the as_of variable (by default, after every
+      row in the file). The state is the version current at that moment in int_appointments__history,
+      so a late arrival never hides a status or undoes a deletion. Appointments first loaded after
+      as_of aren't included.
+    columns:
+      - name: appointment_id
+        description: Appointment id.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: EHR client id. Group sessions have one row per attendee.
+        data_tests:
+          - not_null
+      - name: appointment_type_id
+        description: Appointment type.
+        data_tests:
+          - not_null
+      - name: is_group
+        description: Group session.
+      - name: start_at
+        description: Scheduled start, as an exact instant.
+        data_tests:
+          - not_null
+      - name: start_report_date
+        description: Date of the scheduled start, in the reporting timezone.
+      - name: start_report_month
+        description: First day of the month of the scheduled start, in the reporting timezone.
+      - name: booked_at
+        description: When the appointment was booked.
+      - name: booked_report_date
+        description: Date of booking, in the reporting timezone.
+      - name: booked_report_month
+        description: First day of the month of booking, in the reporting timezone.
+      - name: status
+        description: Current status; null while not yet set.
+      - name: status_changed_at
+        description: When the current status was set.
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: is_deleted
+        description: The appointment is soft-deleted.
+      - name: version_stage
+        description: The stage of the current version - booking, status or deletion.
+      - name: stage_order
+        description: The current stage as a number - 1 booking, 2 status, 3 deletion.
+      - name: current_version_number
+        description: Load-order position of the current version.
+      - name: version_count
+        description: Versions loaded by as_of, late arrivals included.
+      - name: current_version_loaded_at
+        description: When the current version was loaded.
+      - name: first_loaded_at
+        description: When the appointment first appeared in the log.
+      - name: is_out_of_order
+        description: >
+          The most recently loaded version is a late arrival, so taking the latest row (as both
+          original queries do) shows the wrong state: an empty status instead of the real one, or an
+          appointment that isn't deleted when it is.
+      - name: is_status_corrected
+        description: More than one status was recorded, e.g. No-Show corrected to Occurred.
+      - name: is_loaded_after_extract
+        description: The current version was loaded after the extract moment.
+      - name: is_start_offset_outside_us
+        description: The start was recorded with a UTC offset outside every US timezone (Dhaka time).
+
+  - name: int_crm_contacts__current
+    description: >
+      One row per CRM contact: its latest version across the full and incremental exports, as of the
+      as_of variable (by default, every version). The CRM can only be rewound to its two export
+      snapshots, so with as_of set, a contact whose only versions were updated after as_of is left out.
+    columns:
+      - name: contact_id
+        description: CRM contact id.
+        data_tests:
+          - unique
+          - not_null
+      - name: current_export_name
+        description: The export the current version comes from, full or incremental.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['full', 'incremental']
+      - name: export_count
+        description: How many exports the contact appears in (1 or 2).
+      - name: first_name
+        description: First name.
+      - name: last_name
+        description: Last name.
+      - name: emails
+        description: Email addresses, lowercased, in the order the CRM lists them. Can be empty.
+      - name: primary_email
+        description: The first email listed, or null.
+      - name: phones
+        description: Phone numbers (+1 and 10 digits), in the order the CRM lists them. Can be empty.
+      - name: primary_phone
+        description: The first phone listed, or null.
+      - name: ehr_client_id
+        description: EHR client id the contact links to, from either export's link column.
+      - name: external_id
+        description: ehr_ followed by ehr_client_id when linked.
+      - name: created_at
+        description: When the contact was created.
+      - name: updated_at
+        description: Last update time of the current version.
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: is_linked
+        description: The contact carries an EHR client id.
+      - name: is_deleted
+        description: The contact is soft-deleted.
+      - name: has_no_email_or_phone
+        description: The contact has neither an email nor a phone.
+      - name: has_internal_email
+        description: One of the contact's emails is on @clinic.internal (none are).
+      - name: is_created_after_extract
+        description: Created after the extract moment, which shouldn't be possible.
+
+  - name: int_clients__persons
+    description: >
+      One row per EHR client account, with the person it belongs to. Accounts with the same first name,
+      last name and date of birth that also share a phone or an email are matched automatically; the
+      person_match_overrides seed holds manual decisions. Test accounts are never matched. person_id is
+      the lowest client id among a person's accounts, which is their earliest account. Doesn't depend
+      on as_of.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_ehr__clients')
+      - dbt_utils.expression_is_true:
+          name: int_clients__persons_at_most_three_accounts
+          description: >
+            No person has more than three accounts today. A bigger group probably means a bad match
+            (e.g. people sharing a phone), so check it.
+          arguments:
+            expression: "person_account_count <= 3"
+          config:
+            severity: warn
+    columns:
+      - name: client_id
+        description: EHR client id.
+        data_tests:
+          - unique
+          - not_null
+      - name: person_id
+        description: The person the account belongs to - the lowest client id among their accounts.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_ehr__clients')
+                field: client_id
+      - name: person_account_count
+        description: How many accounts the person holds.
+      - name: is_primary_account
+        description: This account's id is the person_id (the person's earliest account).
+      - name: is_matched_manually
+        description: The account was merged by a same_person decision in the seed.
+      - name: has_pending_match
+        description: >
+          The account is in a pair waiting for a decision in the seed. Until then it's counted as its
+          own person.
+
+  - name: int_clients__crm_contacts
+    description: >
+      One row per current CRM contact that links to an EHR client, with the person behind the client.
+      Deleted contacts and links to missing clients stay in, flagged.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: int_clients__crm_contacts_person_found_with_client
+          description: Every link to an existing client carries that client's person.
+          arguments:
+            expression: "is_client_found = (person_id is not null)"
+      - dbt_utils.expression_is_true:
+          name: int_clients__crm_contacts_known_issue_client_not_found
+          description: Known problem, 88 contacts. The link points to an EHR client that doesn't exist.
+          arguments:
+            expression: "is_client_found"
+          config:
+            warn_if: ">0"
+            error_if: ">88"
+      - dbt_utils.expression_is_true:
+          name: int_clients__crm_contacts_known_issue_several_contacts_per_client
+          description: Known problem, 17 clients with two linked contacts each (34 rows).
+          arguments:
+            expression: "linked_contact_count = 1"
+          config:
+            warn_if: ">0"
+            error_if: ">34"
+      - dbt_utils.expression_is_true:
+          name: int_clients__crm_contacts_known_issue_name_mismatch
+          description: Known problem, 1 contact. Its name differs from the client's it links to.
+          arguments:
+            expression: "not is_name_mismatch"
+          config:
+            warn_if: ">0"
+            error_if: ">1"
+    columns:
+      - name: contact_id
+        description: CRM contact id.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: EHR client id the contact links to.
+        data_tests:
+          - not_null
+      - name: person_id
+        description: The person behind the client; null when the client doesn't exist.
+      - name: is_contact_deleted
+        description: The CRM contact is soft-deleted.
+      - name: is_client_found
+        description: The linked EHR client exists.
+      - name: is_client_deleted
+        description: The linked EHR client exists and is soft-deleted.
+      - name: is_name_mismatch
+        description: >
+          The contact's first or last name differs from the client's, so the link probably points to
+          the wrong person.
+      - name: linked_contact_count
+        description: How many current contacts link to the same client.
