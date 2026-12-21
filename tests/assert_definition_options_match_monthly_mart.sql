@@ -26,8 +26,16 @@ choices as (
 
 )
 
+-- With as_of set before any record of the month, the mart rightly ends earlier: the month must be there
+-- when as_of is unset, or when it falls inside the months the mart covers.
 select 'report month missing from first_appointments_monthly' as problem, null as decision
 where not exists (select 1 from mart)
+    and (
+        {{ as_of_or_null() }} is null
+        or date '{{ var("report_month") }}' between
+            (select min(month) from {{ ref('first_appointments_monthly') }})
+            and (select max(month) from {{ ref('first_appointments_monthly') }})
+    )
 
 union all
 

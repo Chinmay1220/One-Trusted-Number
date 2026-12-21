@@ -129,8 +129,15 @@ having min(count_after) <> max(count_after)
 
 union all
 
+-- With as_of set before any record of the month, the mart rightly ends earlier.
 select 'report month missing from first_appointments_monthly', null
 where not exists (select 1 from mart)
+    and (
+        {{ as_of_or_null() }} is null
+        or date '{{ var("queries_month") }}' between
+            (select min(month) from {{ ref('first_appointments_monthly') }})
+            and (select max(month) from {{ ref('first_appointments_monthly') }})
+    )
 
 union all
 

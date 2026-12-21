@@ -847,3 +847,163 @@ duckdb one_trusted_number.duckdb -c "select * from rpt_reconciliation order by b
 - **A DuckDB trap for ad-hoc queries:** a correlated `not exists` against the `int_clients__persons`
   view ran out of memory (12.5 GiB). DuckDB pushes the outer row into the view's recursive query, which
   then runs once per account. The same check as a join is instant. No model uses that pattern.
+
+## 14. Build step 9: validate everything (done)
+
+**What I built**
+
+- **Unit tests** (dbt unit tests, in `models/intermediate/_int__unit_tests.yml` and
+  `models/marts/_marts__unit_tests.yml`): small made-up inputs with known answers, one for each rule the
+  numbers rest on. They run in `dbt build` before the model they test.
+  - `history_late_arrivals_never_become_current`: a booking row loaded after the status, and a status
+    row loaded after the deletion, are late arrivals and never current. A status corrected later, in
+    load order, replaces the earlier one.
+  - `current_state_at_finance_close_uses_only_what_had_loaded` and
+    `current_state_with_every_row_shows_later_statuses`: the same five appointments read at Finance's
+    close and with every row. At the close, a status loaded after it isn't known yet and an
+    appointment first loaded after it isn't there. With every row, both count. Late rows never win in
+    either.
+  - `persons_match_on_name_birth_date_and_a_shared_contact`: name and birth date plus a shared phone or
+    email, in any letter case, including through a third account. A name and birth date alone, or a
+    different birth date, never match. Test accounts are never matched. The seed's decisions win.
+  - `initial_assessments_count_and_new_client_rules`: who counts toward 1AC and 1AB, and who is a new
+    client: type 101 with no completed visit of any type before it, on any of the person's accounts.
+  - `monthly_counts_people_once_on_the_right_dates`: 1AC by start month and 1AB by booking month, a
+    person with two accounts counted once, empty months shown, an unfinished month marked incomplete.
+  - `clients_crm_contacts_and_deletions_as_of_close`: two CRM contacts on one account, a contact on
+    another of the person's accounts, and an account deleted after the close still active at the close.
+- **Edge cases for the macros:**
+  - `assert_report_dates_use_new_york_time`: 15 timestamps, each checked for its instant, its New York
+    date and its month. They cover the 8 pm month boundary (Sept 30 8 pm in New York is Oct 1 in UTC),
+    a Pacific client at 9:30 pm on Aug 31 (Sept 1 in New York), both daylight-saving nights (including
+    the hour that doesn't exist on Mar 8, and 1:30 am on Nov 1 written with either offset), New Year's
+    Eve, a Dhaka-stamped time, and the UTC load and CRM times (with milliseconds).
+  - `assert_phone_numbers_normalize`: 16 cases: every phone format seen in the EHR, extensions in any
+    case, and numbers that must become null rather than a wrong number.
+- **`rpt_monthly_comparison`** (43 rows): every month under the old and the new logic. Finance's query
+  run at each month's close, Marketing's query, and the trusted number at the close, at the next
+  month's close and with every row. A month's close is taken to be the 3rd of the next month at 12:00
+  UTC, as for September. It reads only inputs that don't depend on `as_of`, so it's the same in every
+  build.
+- **`rpt_data_quality`** (41 rows): one row per known problem in the five files. It gives the records
+  affected today, whether the problem can change a first-appointments number, how the models handle
+  it, what to fix at the source, and the tests that watch it. The counts are live.
+- **`validation/prove_tests_can_fail.py`**: breaks one thing on purpose for every custom test and checks
+  the test catches it (see Checks). It works on copies under `validation/.run/`, which git ignores, and
+  never touches the repo.
+- **New tests:**
+  - `assert_monthly_comparison_agrees_with_models`:
+    - September's Finance and Marketing logic gives exactly the original queries' 369 and 234, its
+      number at the close is Finance's bridge before the timing steps (376), and its latest number is
+      where both bridges end (394);
+    - the comparison's months are the mart's, and with `as_of` unset every month's latest number is the
+      mart's 1AC;
+    - in a build at any month's close, that month's number at the close and the previous month's at
+      its next close are the mart's 1AC.
+  - `assert_data_quality_report_covers_known_issue_tests`: every test that can warn instead of failing
+    is named in `rpt_data_quality`, and every test it names exists. So every warning in a build has a
+    row that explains it.
+  - `rpt_monthly_comparison_known_issue_sharp_drops`: warns on June 2026 and fails on a new sharp drop.
+
+**What the data showed**
+
+- **Months keep rising after their close, then stop.** In the past year, each month rose 3–8% after its
+  close (+8 to +27 people). In all 40 months that are final, the number moved by at most 4 after the
+  next month's close. That supports making a month final at the next close.
+- **Finance's logic is close in every month:** within −2 and +9 of the trusted number at the same close.
+  September is −7: the statuses hidden by out-of-order rows, and the Sept 30 evening assessments.
+- **Marketing's gap is new.** From January 2025 to August 2026, its logic stayed within 3 to 28 of the
+  trusted number. It then fell 160 below in September and 367 below in October. The incremental CRM export, with its
+  renamed link column, covers Sept 15 to Oct 31. Every client linked or created since then is lost, so
+  the gap grows each month the export is read wrongly.
+- **June 2026 is the only sharp drop** (296, after 418 in May). Only initial assessments fell. All
+  appointments, completed visits and the weekly loads were normal, so it's a real dip in intake, not
+  missing data.
+- **41 known problems:** 20 can change a first-appointments number, and the rest matter for other uses
+  of the data or for loading it. 16 tests watch them, and each of the 15 warnings in a build is a row of
+  the report.
+
+**Loopholes closed while building**
+
+- **A close after the extract can't be rebuilt.** Nothing in the files happened after the extract: the
+  rows loaded later are 2,415 new bookings and 19 late copies of earlier events. So the comparison's
+  close-time numbers are null when the close came after the extract (October's, on Nov 3). Otherwise
+  they'd show a number that looks real but misses every status set in between.
+- **Marketing's logic uses Marketing's own email filter** ("clinic.internal" anywhere in the address),
+  not the staging flag (the domain only), so the comparison runs the query as written.
+- **A column-level expression test had the column name glued to its expression**
+  (`is_sharp_drop not is_sharp_drop`), a syntax error. It's a model-level test now.
+- **The coverage check first matched itself,** because its name contains "known_issue", and it missed a
+  known-issue test named differently. It now selects tests by configuration: any test allowed to warn
+  must be named in the report.
+- **Builds at an early cut-off failed two tests.** With `as_of` before any record of September 2026, the
+  mart rightly ends earlier, but the "report month missing" checks fired. They now fire only with
+  `as_of` unset, or when the month falls inside the months the mart covers. Found by building at seven
+  month-end closes.
+- **The breaking script had a trap of its own.** DuckDB names a database's catalog after its file, and
+  dbt writes that name into every view, so a copy under another file name broke every view that reads
+  another model (20 tests errored in the first control run). The copy keeps the file name.
+- **Line endings.** Git on Windows can check files out with CRLF line endings, so the script's text
+  changes match either kind.
+- **Stale results.** A dbt run that stops early leaves the previous run's results behind. The script
+  deletes them before every run, so an old result can never count as a catch.
+
+**Commands**
+
+```powershell
+dbt build
+.venv\Scripts\python validation\prove_tests_can_fail.py      # macOS/Linux: .venv/bin/python validation/prove_tests_can_fail.py
+duckdb one_trusted_number.duckdb -c "select * from rpt_monthly_comparison order by month"
+duckdb one_trusted_number.duckdb -c "select * from rpt_data_quality order by issue_order"
+```
+
+**Checks**
+
+- **Tests can fail:** the script made 68 breaks, and all 68 were caught.
+  - Every custom test has at least one break: all 66, which are 15 singular tests, 44 dbt_utils tests
+    and tests with warning thresholds, and 7 unit tests. A coverage check fails if a new one is added
+    without a break.
+  - Data tests were broken by changing rows on a copy of the database: one more record for each known
+    issue, a duplicate or missing row, a value that breaks a rule.
+  - The rules themselves were broken in a copy of the project:
+    - taking the latest row as the current state, as both original queries do;
+    - using rows loaded after the cut-off;
+    - no longer recognising late arrivals;
+    - matching test accounts into people;
+    - ignoring earlier visits for new clients;
+    - counting assessments instead of people;
+    - treating later deletions as known at the close;
+    - casting dates in the session's timezone;
+    - setting the reporting timezone to UTC;
+    - keeping capitalised extensions in phone numbers.
+  - On an unchanged copy, 51 of these tests pass and 15 warn for known issues.
+- **Edge cases:**
+
+  | Edge case | Covered by |
+  |---|---|
+  | Daylight-saving nights, the 8 pm month boundary | `assert_report_dates_use_new_york_time` |
+  | Appointments deleted, then a late status | the history and current-state unit tests |
+  | A genuine restore, a status set after the deletion | `assert_appointment_late_arrivals_are_old_snapshots`, shown to catch one |
+  | Statuses changed after the close | both current-state unit tests |
+  | Clients with two CRM contacts | `clients_crm_contacts_and_deletions_as_of_close` |
+- **Every month, two ways:**
+  - With every row, the comparison's latest number equals the mart's 1AC in all 43 months.
+  - I built the project at seven month-end closes: Jan 2024, Mar 2025, and Mar, Jun, Jul, Aug and Sept
+    2026. In each build, the month's number at the close and the previous month's number at its next
+    close equal that build's 1AC. That's 14 pairs, all equal.
+- **Independent recount:** I ran the from-scratch check, which uses plain SQL on the raw files and none
+  of the models, for every month instead of one. It found 0 differences from the mart in 1AC,
+  new-client 1AC and 1AB: in 43 months with every row, and in 42 months at Finance's close.
+- **Builds:** every build ran with 0 errors.
+  - From an empty database: 205 pass, 15 warn. The same at Finance's close, at the August close and at
+    a mid-month cut-off (Sept 15).
+  - At the five earlier closes: no errors either. The 2024 and 2025 builds warn less (12 and 14),
+    because some known problems didn't exist yet.
+- **`as_of` checks:** a malformed `as_of` still stops dbt with a clear message (a date with no time, a
+  time with no offset, free text). The same moment written as 2026-10-03T08:00:00-04:00 is accepted.
+- **Machine independence:** all 14 tables come out identical, row for row, from builds with UTC, Tokyo
+  and Los Angeles sessions.
+- **Docs:** every column of the 22 models and the seed is documented, in table order (313 columns). The
+  five sources match their file headers, in order.
+- **`dbt build`:** 205 pass, 15 warn (the known problems, all explained in `rpt_data_quality`), 0
+  errors. The baselines still give 369 and 234, and the trusted 1AC is 394.

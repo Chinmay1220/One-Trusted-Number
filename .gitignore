@@ -12,3 +12,6 @@ logs/
 *.duckdb
 *.duckdb.wal
 *.duckdb.tmp/
+
+# Copies made by validation/prove_tests_can_fail.py
+validation/.run/

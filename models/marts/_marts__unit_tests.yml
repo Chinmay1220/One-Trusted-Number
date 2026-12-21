@@ -1,0 +1,140 @@
+version: 2
+
+# Unit tests: small, made-up inputs with known answers, one per rule the definition relies on. They run
+# in dbt build before the model they test. Ids are made up; times are UTC.
+
+unit_tests:
+  - name: initial_assessments_count_and_new_client_rules
+    description: >
+      Who counts toward 1AC and 1AB, and who is a new client. A completed assessment counts unless the
+      account is a test, internal or deleted account, or the appointment is deleted; a No-Show still
+      counts as booked. A new client's assessment is type 101 with no completed visit of any type
+      before it, on any of the person's accounts - a group session on another account counts (a11) -
+      so a person's second assessment isn't new (a81), and type 102 never is (a30).
+    model: fct_initial_assessments
+    given:
+      - input: ref('fct_appointments')
+        rows:
+          # Person p1: a group session on account c1 in August, then an assessment on account c2.
+          - {appointment_id: 'a10', client_id: 'c1', person_id: 'p1', appointment_type_id: '301', is_initial_assessment: false, is_returning_client_assessment: false, start_at: '2026-08-01 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a11', client_id: 'c2', person_id: 'p1', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-10 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a20', client_id: 'c3', person_id: 'p3', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-05 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a30', client_id: 'c4', person_id: 'p4', appointment_type_id: '102', is_initial_assessment: true, is_returning_client_assessment: true, start_at: '2026-09-06 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a40', client_id: 'c5', person_id: 'p5', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-07 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a50', client_id: 'c6', person_id: 'p6', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-08 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a60', client_id: 'c7', person_id: 'p7', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-09 14:00:00+00', status: 'Occurred', is_deleted: true, is_completed: false}
+          - {appointment_id: 'a70', client_id: 'c8', person_id: 'p8', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-11 14:00:00+00', status: 'No-Show', is_deleted: false, is_completed: false}
+          - {appointment_id: 'a80', client_id: 'c9', person_id: 'p9', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-01 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a81', client_id: 'c9', person_id: 'p9', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-20 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+          - {appointment_id: 'a90', client_id: 'c10', person_id: 'p10', appointment_type_id: '101', is_initial_assessment: true, is_returning_client_assessment: false, start_at: '2026-09-12 14:00:00+00', status: 'Occurred', is_deleted: false, is_completed: true}
+      - input: ref('dim_clients')
+        rows:
+          - {client_id: 'c1', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c2', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c3', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c4', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c5', is_test_account: true, is_internal_account: true, is_deleted: false, exclusion_reason: 'test account'}
+          - {client_id: 'c6', is_test_account: false, is_internal_account: false, is_deleted: true, exclusion_reason: 'deleted account'}
+          - {client_id: 'c7', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c8', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c9', is_test_account: false, is_internal_account: false, is_deleted: false, exclusion_reason: null}
+          - {client_id: 'c10', is_test_account: false, is_internal_account: true, is_deleted: false, exclusion_reason: 'internal account'}
+    expect:
+      rows:
+        - {appointment_id: 'a11', has_earlier_completed_visit: true, is_first_completed_assessment: true, is_new_client: false, excluded_from_1ac_reason: null, counts_toward_1ac: true, excluded_from_1ab_reason: null, counts_toward_1ab: true}
+        - {appointment_id: 'a20', has_earlier_completed_visit: false, is_first_completed_assessment: true, is_new_client: true, excluded_from_1ac_reason: null, counts_toward_1ac: true, excluded_from_1ab_reason: null, counts_toward_1ab: true}
+        - {appointment_id: 'a30', has_earlier_completed_visit: false, is_first_completed_assessment: true, is_new_client: false, excluded_from_1ac_reason: null, counts_toward_1ac: true, excluded_from_1ab_reason: null, counts_toward_1ab: true}
+        - {appointment_id: 'a40', has_earlier_completed_visit: false, is_first_completed_assessment: true, is_new_client: true, excluded_from_1ac_reason: 'test account', counts_toward_1ac: false, excluded_from_1ab_reason: 'test account', counts_toward_1ab: false}
+        - {appointment_id: 'a50', has_earlier_completed_visit: false, is_first_completed_assessment: true, is_new_client: true, excluded_from_1ac_reason: 'deleted account', counts_toward_1ac: false, excluded_from_1ab_reason: 'deleted account', counts_toward_1ab: false}
+        - {appointment_id: 'a60', has_earlier_completed_visit: false, is_first_completed_assessment: false, is_new_client: true, excluded_from_1ac_reason: 'appointment deleted', counts_toward_1ac: false, excluded_from_1ab_reason: 'appointment deleted', counts_toward_1ab: false}
+        - {appointment_id: 'a70', has_earlier_completed_visit: false, is_first_completed_assessment: false, is_new_client: true, excluded_from_1ac_reason: 'not completed', counts_toward_1ac: false, excluded_from_1ab_reason: null, counts_toward_1ab: true}
+        - {appointment_id: 'a80', has_earlier_completed_visit: false, is_first_completed_assessment: true, is_new_client: true, excluded_from_1ac_reason: null, counts_toward_1ac: true, excluded_from_1ab_reason: null, counts_toward_1ab: true}
+        - {appointment_id: 'a81', has_earlier_completed_visit: true, is_first_completed_assessment: false, is_new_client: false, excluded_from_1ac_reason: null, counts_toward_1ac: true, excluded_from_1ab_reason: null, counts_toward_1ab: true}
+        - {appointment_id: 'a90', has_earlier_completed_visit: false, is_first_completed_assessment: true, is_new_client: true, excluded_from_1ac_reason: 'internal account', counts_toward_1ac: false, excluded_from_1ab_reason: 'internal account', counts_toward_1ab: false}
+
+  - name: monthly_counts_people_once_on_the_right_dates
+    description: >
+      1AC counts distinct people in the month of the start, 1AB in the month of booking. A person with
+      counted assessments on two accounts in one month counts once (p1). Excluded assessments don't
+      count but are reported (p4), an assessment still awaiting a status is reported and counts as
+      booked (p5), every month in the range appears even with nothing in it (October), and a month
+      that hadn't ended by the extract is marked incomplete (November).
+    model: first_appointments_monthly
+    overrides:
+      vars:
+        as_of: ""
+    given:
+      - input: ref('fct_initial_assessments')
+        rows:
+          - {person_id: 'p1', start_report_month: '2026-09-01', booked_report_month: '2026-08-01', counts_toward_1ac: true, counts_toward_1ab: true, is_new_client: true, is_awaiting_status: false, client_exclusion_reason: null, excluded_from_1ac_reason: null}
+          - {person_id: 'p1', start_report_month: '2026-09-01', booked_report_month: '2026-09-01', counts_toward_1ac: true, counts_toward_1ab: true, is_new_client: false, is_awaiting_status: false, client_exclusion_reason: null, excluded_from_1ac_reason: null}
+          - {person_id: 'p2', start_report_month: '2026-09-01', booked_report_month: '2026-07-01', counts_toward_1ac: true, counts_toward_1ab: true, is_new_client: true, is_awaiting_status: false, client_exclusion_reason: null, excluded_from_1ac_reason: null}
+          - {person_id: 'p3', start_report_month: '2026-07-01', booked_report_month: '2026-07-01', counts_toward_1ac: true, counts_toward_1ab: true, is_new_client: false, is_awaiting_status: false, client_exclusion_reason: null, excluded_from_1ac_reason: null}
+          - {person_id: 'p4', start_report_month: '2026-09-01', booked_report_month: '2026-09-01', counts_toward_1ac: false, counts_toward_1ab: false, is_new_client: true, is_awaiting_status: false, client_exclusion_reason: 'test account', excluded_from_1ac_reason: 'test account'}
+          - {person_id: 'p5', start_report_month: '2026-09-01', booked_report_month: '2026-09-01', counts_toward_1ac: false, counts_toward_1ab: true, is_new_client: true, is_awaiting_status: true, client_exclusion_reason: null, excluded_from_1ac_reason: 'not completed'}
+          - {person_id: 'p6', start_report_month: '2026-11-01', booked_report_month: '2026-11-01', counts_toward_1ac: true, counts_toward_1ab: true, is_new_client: true, is_awaiting_status: false, client_exclusion_reason: null, excluded_from_1ac_reason: null}
+      - input: ref('int_appointments__history')
+        rows:
+          - {loaded_at: '2026-11-21 12:00:00+00'}
+    expect:
+      rows:
+        - {month: '2026-07-01', first_appointments_completed: 1, new_client_first_appointments: 0, returning_client_first_appointments: 1, first_appointments_booked: 2, assessments_awaiting_status: 0, excluded_test_or_internal_assessments: 0, is_month_complete: true}
+        - {month: '2026-08-01', first_appointments_completed: 0, new_client_first_appointments: 0, returning_client_first_appointments: 0, first_appointments_booked: 1, assessments_awaiting_status: 0, excluded_test_or_internal_assessments: 0, is_month_complete: true}
+        - {month: '2026-09-01', first_appointments_completed: 2, new_client_first_appointments: 2, returning_client_first_appointments: 0, first_appointments_booked: 2, assessments_awaiting_status: 1, excluded_test_or_internal_assessments: 1, is_month_complete: true}
+        - {month: '2026-10-01', first_appointments_completed: 0, new_client_first_appointments: 0, returning_client_first_appointments: 0, first_appointments_booked: 0, assessments_awaiting_status: 0, excluded_test_or_internal_assessments: 0, is_month_complete: true}
+        - {month: '2026-11-01', first_appointments_completed: 1, new_client_first_appointments: 1, returning_client_first_appointments: 0, first_appointments_booked: 1, assessments_awaiting_status: 0, excluded_test_or_internal_assessments: 0, is_month_complete: false}
+
+  - name: clients_crm_contacts_and_deletions_as_of_close
+    description: >
+      With as_of at Finance's close: an account with two live CRM contacts counts them both but is one
+      account (c1), a deleted contact doesn't count (c2), a contact on one of a person's accounts covers
+      the person (c3 and c4), an account deleted after the close is still active (c5) while one deleted
+      before it is left out (c6), and test and internal accounts are left out with their reason (c7,
+      c8).
+    model: dim_clients
+    overrides:
+      vars:
+        as_of: "2026-10-03 12:00:00+00"
+    given:
+      - input: ref('stg_ehr__clients')
+        rows:
+          - {client_id: 'c1', is_internal_account: false, is_test_account: false, archived_at: null, deleted_at: null}
+          - {client_id: 'c2', is_internal_account: false, is_test_account: false, archived_at: null, deleted_at: null}
+          - {client_id: 'c3', is_internal_account: false, is_test_account: false, archived_at: null, deleted_at: null}
+          - {client_id: 'c4', is_internal_account: false, is_test_account: false, archived_at: null, deleted_at: null}
+          - {client_id: 'c5', is_internal_account: false, is_test_account: false, archived_at: null, deleted_at: '2026-10-20 15:00:00+00'}
+          - {client_id: 'c6', is_internal_account: false, is_test_account: false, archived_at: null, deleted_at: '2026-09-15 15:00:00+00'}
+          - {client_id: 'c7', is_internal_account: true, is_test_account: true, archived_at: null, deleted_at: null}
+          - {client_id: 'c8', is_internal_account: true, is_test_account: false, archived_at: null, deleted_at: null}
+      - input: ref('int_clients__persons')
+        rows:
+          - {client_id: 'c1', person_id: 'c1', person_account_count: 1}
+          - {client_id: 'c2', person_id: 'c2', person_account_count: 1}
+          - {client_id: 'c3', person_id: 'c3', person_account_count: 2}
+          - {client_id: 'c4', person_id: 'c3', person_account_count: 2}
+          - {client_id: 'c5', person_id: 'c5', person_account_count: 1}
+          - {client_id: 'c6', person_id: 'c6', person_account_count: 1}
+          - {client_id: 'c7', person_id: 'c7', person_account_count: 1}
+          - {client_id: 'c8', person_id: 'c8', person_account_count: 1}
+      - input: ref('int_clients__crm_contacts')
+        rows:
+          - {contact_id: 'k1', client_id: 'c1', is_contact_deleted: false}
+          - {contact_id: 'k2', client_id: 'c1', is_contact_deleted: false}
+          - {contact_id: 'k3', client_id: 'c2', is_contact_deleted: true}
+          - {contact_id: 'k4', client_id: 'c3', is_contact_deleted: false}
+      - input: ref('int_crm_contacts__current')
+        rows:
+          - {contact_id: 'k1', created_at: '2026-06-01 10:00:00+00'}
+          - {contact_id: 'k2', created_at: '2026-07-01 10:00:00+00'}
+          - {contact_id: 'k3', created_at: '2026-06-01 10:00:00+00'}
+          - {contact_id: 'k4', created_at: '2026-06-01 10:00:00+00'}
+    expect:
+      rows:
+        - {client_id: 'c1', crm_contact_count: 2, first_crm_contact_created_at: '2026-06-01 10:00:00+00', person_has_crm_contact: true, account_status: 'active', exclusion_reason: null, is_excluded_from_metrics: false}
+        - {client_id: 'c2', crm_contact_count: 0, first_crm_contact_created_at: null, person_has_crm_contact: false, account_status: 'active', exclusion_reason: null, is_excluded_from_metrics: false}
+        - {client_id: 'c3', crm_contact_count: 1, first_crm_contact_created_at: '2026-06-01 10:00:00+00', person_has_crm_contact: true, account_status: 'active', exclusion_reason: null, is_excluded_from_metrics: false}
+        - {client_id: 'c4', crm_contact_count: 0, first_crm_contact_created_at: null, person_has_crm_contact: true, account_status: 'active', exclusion_reason: null, is_excluded_from_metrics: false}
+        - {client_id: 'c5', crm_contact_count: 0, first_crm_contact_created_at: null, person_has_crm_contact: false, account_status: 'active', exclusion_reason: null, is_excluded_from_metrics: false}
+        - {client_id: 'c6', crm_contact_count: 0, first_crm_contact_created_at: null, person_has_crm_contact: false, account_status: 'deleted', exclusion_reason: 'deleted account', is_excluded_from_metrics: true}
+        - {client_id: 'c7', crm_contact_count: 0, first_crm_contact_created_at: null, person_has_crm_contact: false, account_status: 'active', exclusion_reason: 'test account', is_excluded_from_metrics: true}
+        - {client_id: 'c8', crm_contact_count: 0, first_crm_contact_created_at: null, person_has_crm_contact: false, account_status: 'active', exclusion_reason: 'internal account', is_excluded_from_metrics: true}

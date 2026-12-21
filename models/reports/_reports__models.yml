@@ -55,3 +55,167 @@ models:
           - not_null
       - name: as_of
         description: The cut-off the numbers reflect; null when none was set (every row in the files).
+
+  - name: rpt_monthly_comparison
+    description: >
+      Every month under the old and the new logic: Finance's and Marketing's original queries run for
+      each month, next to the trusted number (1AC, docs/definition.md) at the month's close, at the next
+      month's close and with every row in the files. It shows whether September's gap is typical, how
+      much each month moves after its close, and sharp month-to-month drops. A month's close is taken
+      to be the 3rd of the next month at 12:00 UTC, when Finance closed September. Built only from
+      inputs that don't depend on the as_of variable, so it is the same in every build. Counts are
+      distinct people for the trusted number, EHR accounts for Finance's logic and CRM contacts for
+      Marketing's, as the queries count them.
+    columns:
+      - name: month
+        description: Calendar month in the reporting timezone (America/New_York), the months first_appointments_monthly covers.
+        data_tests:
+          - unique
+          - not_null
+      - name: is_month_complete
+        description: The month had ended, at midnight New York time, before the extract was taken.
+        data_tests:
+          - not_null
+      - name: is_final
+        description: >
+          The next month's close came before the extract, so the month's number is final under the
+          definition, which closes a month for good at the next month's close.
+        data_tests:
+          - not_null
+      - name: close_at
+        description: The month's close, the 3rd of the next month at 12:00 UTC.
+        data_tests:
+          - not_null
+      - name: next_close_at
+        description: The next month's close, the 3rd of the month after next at 12:00 UTC.
+        data_tests:
+          - not_null
+      - name: finance_query_logic
+        description: >
+          Finance's query for this month, run at its close: EHR accounts with an initial assessment
+          (types 101 and 102) marked Occurred and not deleted on the appointment's latest row loaded by
+          the close, in the month by UTC start time. Test, internal and deleted accounts are counted.
+          Null when the close came after the extract, since the files hold nothing that happened after it.
+      - name: marketing_query_logic
+        description: >
+          Marketing's query for this month, run with every row: CRM contacts linked in the full export
+          (the incremental export's links are lost, as in the query) whose account's first completed
+          one-to-one visit started in the month, New York time, on each appointment's latest row.
+        data_tests:
+          - not_null
+      - name: trusted_at_close
+        description: >
+          The trusted number as it stood at the month's close: distinct people with a completed initial
+          assessment that started in the month, from each appointment's version current at the close,
+          leaving out test and internal accounts and accounts deleted by then. Equals the 1AC in
+          first_appointments_monthly built with as_of set to close_at. Null when the close came after the
+          extract.
+      - name: trusted_at_next_close
+        description: >
+          The trusted number as it stood at the next month's close, when the definition makes it final.
+          Equals the 1AC in first_appointments_monthly built with as_of set to next_close_at. Null when that
+          close came after the extract.
+      - name: trusted_latest
+        description: >
+          The trusted number with every row in the files: the 1AC in first_appointments_monthly when
+          as_of isn't set.
+        data_tests:
+          - not_null
+      - name: change_after_close
+        description: >
+          trusted_at_next_close minus trusted_at_close: visits documented, appointments deleted and
+          accounts deleted in the month after the close.
+      - name: change_after_next_close
+        description: trusted_latest minus trusted_at_next_close. Small, which is why a month is final at the next close.
+      - name: difference_from_finance_query
+        description: trusted_latest minus finance_query_logic.
+      - name: difference_from_marketing_query
+        description: trusted_latest minus marketing_query_logic.
+        data_tests:
+          - not_null
+      - name: change_from_previous_month
+        description: trusted_latest minus the previous month's. Null for the first month.
+      - name: is_sharp_drop
+        description: >
+          A complete month more than 20% and more than 20 people below the month before. Worth a look,
+          whether it's a real fall in new clients or a gap in the data. June 2026 is one: initial
+          assessments fell for three weeks while every other kind of appointment, and the loads, stayed
+          normal, so it's a real dip in intake.
+        data_tests:
+          - not_null
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: rpt_monthly_comparison_known_issue_sharp_drops
+          description: >
+            Known: June 2026 is a real dip in intake. Warns while it's the only sharp drop; a new one fails
+            the build until it's checked.
+          arguments:
+            expression: "not is_sharp_drop"
+          config:
+            warn_if: ">0"
+            error_if: ">1"
+      - dbt_utils.expression_is_true:
+          name: rpt_monthly_comparison_close_numbers_known_together
+          description: Finance's logic and the trusted number at the close are known for the same months.
+          arguments:
+            expression: "(finance_query_logic is null) = (trusted_at_close is null)"
+      - dbt_utils.expression_is_true:
+          name: rpt_monthly_comparison_final_months_have_next_close_number
+          description: A final month has its number at the next close, and so its number at the close too.
+          arguments:
+            expression: "not is_final or (trusted_at_next_close is not null and trusted_at_close is not null)"
+
+  - name: rpt_data_quality
+    description: >
+      One row per known problem in the five files: how many records it affects today, whether it can
+      change a first-appointments number, how the models handle it, what to fix at the source, and the
+      tests that watch it. The counts are live, so the list tracks every new extract. Problems that
+      depend on time (statuses, deletions, CRM links) are counted as of the as_of variable, like every
+      mart. Every test that can warn instead of failing is named here, so every warning in a build is
+      explained.
+    columns:
+      - name: issue_order
+        description: Position in the list, grouped by file.
+        data_tests:
+          - unique
+          - not_null
+      - name: source_file
+        description: The file the problem is in. crm_contacts covers both CRM exports.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['ehr_clients', 'ehr_appointments', 'ehr_appointment_types', 'crm_contacts']
+      - name: issue
+        description: The problem.
+        data_tests:
+          - unique
+          - not_null
+      - name: affected
+        description: How many records it affects today, in the unit given.
+        data_tests:
+          - not_null
+      - name: unit
+        description: What affected counts, such as accounts, appointments, rows or contacts.
+        data_tests:
+          - not_null
+      - name: can_change_the_number
+        description: >
+          Left alone, the problem changes, or could change, a first-appointments number. The others
+          matter for other uses of the data, or for loading it.
+        data_tests:
+          - not_null
+      - name: handling
+        description: How the models deal with it.
+        data_tests:
+          - not_null
+      - name: fix_at_source
+        description: What to ask the owner of the source system to change.
+        data_tests:
+          - not_null
+      - name: watched_by_tests
+        description: >
+          The tests that watch the problem, separated by commas: each warns while the count stays at or
+          below today's and fails the build if it grows (or only warns). Null when no test watches it.
+      - name: as_of
+        description: The cut-off the time-dependent counts reflect; null when none was set (every row in the files).

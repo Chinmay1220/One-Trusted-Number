@@ -1,0 +1,144 @@
+version: 2
+
+# Unit tests: small, made-up inputs with known answers, one per rule the models rely on. They run in
+# dbt build before the model they test. Ids are made up; times are UTC.
+
+unit_tests:
+  - name: history_late_arrivals_never_become_current
+    description: >
+      Each version records a stage (booking, status, deletion). One that records an earlier stage than
+      a version already loaded arrived late and is never current: a booking row loaded after the status
+      (appointment 2), or a status row loaded after the deletion, which doesn't restore it (3). A status
+      corrected later, in load order, replaces the earlier one (4).
+    model: int_appointments__history
+    given:
+      - input: ref('stg_ehr__appointment_versions')
+        rows:
+          # 1: booking, then status, loaded in order.
+          - {appointment_id: '1', loaded_at: '2026-09-01 10:00:00+00', status: null, deleted_at: null}
+          - {appointment_id: '1', loaded_at: '2026-09-01 12:00:00+00', status: 'Occurred', deleted_at: null}
+          # 2: the booking row loads an hour after the status row.
+          - {appointment_id: '2', loaded_at: '2026-09-02 10:00:00+00', status: 'Occurred', deleted_at: null}
+          - {appointment_id: '2', loaded_at: '2026-09-02 11:00:00+00', status: null, deleted_at: null}
+          # 3: booking, deletion, then the status row from before the deletion.
+          - {appointment_id: '3', loaded_at: '2026-09-03 09:00:00+00', status: null, deleted_at: null}
+          - {appointment_id: '3', loaded_at: '2026-09-03 10:00:00+00', status: 'Occurred', deleted_at: '2026-09-03 09:30:00+00'}
+          - {appointment_id: '3', loaded_at: '2026-09-03 11:00:00+00', status: 'Occurred', deleted_at: null}
+          # 4: No-Show corrected to Occurred.
+          - {appointment_id: '4', loaded_at: '2026-09-04 09:00:00+00', status: null, deleted_at: null}
+          - {appointment_id: '4', loaded_at: '2026-09-04 10:00:00+00', status: 'No-Show', deleted_at: null}
+          - {appointment_id: '4', loaded_at: '2026-09-05 12:00:00+00', status: 'Occurred', deleted_at: null}
+    expect:
+      rows:
+        - {appointment_id: '1', version_number: 1, version_stage: 'booking', is_late_arrival: false, valid_from: '2026-09-01 10:00:00+00', valid_to: '2026-09-01 12:00:00+00'}
+        - {appointment_id: '1', version_number: 2, version_stage: 'status', is_late_arrival: false, valid_from: '2026-09-01 12:00:00+00', valid_to: null}
+        - {appointment_id: '2', version_number: 1, version_stage: 'status', is_late_arrival: false, valid_from: '2026-09-02 10:00:00+00', valid_to: null}
+        - {appointment_id: '2', version_number: 2, version_stage: 'booking', is_late_arrival: true, valid_from: null, valid_to: null}
+        - {appointment_id: '3', version_number: 1, version_stage: 'booking', is_late_arrival: false, valid_from: '2026-09-03 09:00:00+00', valid_to: '2026-09-03 10:00:00+00'}
+        - {appointment_id: '3', version_number: 2, version_stage: 'deletion', is_late_arrival: false, valid_from: '2026-09-03 10:00:00+00', valid_to: null}
+        - {appointment_id: '3', version_number: 3, version_stage: 'status', is_late_arrival: true, valid_from: null, valid_to: null}
+        - {appointment_id: '4', version_number: 1, version_stage: 'booking', is_late_arrival: false, valid_from: '2026-09-04 09:00:00+00', valid_to: '2026-09-04 10:00:00+00'}
+        - {appointment_id: '4', version_number: 2, version_stage: 'status', is_late_arrival: false, valid_from: '2026-09-04 10:00:00+00', valid_to: '2026-09-05 12:00:00+00'}
+        - {appointment_id: '4', version_number: 3, version_stage: 'status', is_late_arrival: false, valid_from: '2026-09-05 12:00:00+00', valid_to: null}
+
+  - name: current_state_at_finance_close_uses_only_what_had_loaded
+    description: >
+      With as_of at Finance's close (Oct 3, 12:00 UTC), a status that loaded after the close isn't
+      known yet (appointment 1 is still a booking, 4 is still a No-Show), an appointment first loaded
+      after it isn't there (2), a late booking row doesn't hide the status (3), and a late status row
+      doesn't undo the deletion (5).
+    model: int_appointments__current
+    overrides:
+      vars:
+        as_of: "2026-10-03 12:00:00+00"
+    given:
+      - input: ref('int_appointments__history')
+        rows: &current_state_history
+          - {appointment_id: '1', version_number: 1, version_stage: 'booking', stage_order: 1, is_late_arrival: false, loaded_at: '2026-09-20 10:00:00+00', valid_from: '2026-09-20 10:00:00+00', valid_to: '2026-10-05 10:00:00+00', status: null, is_deleted: false}
+          - {appointment_id: '1', version_number: 2, version_stage: 'status', stage_order: 2, is_late_arrival: false, loaded_at: '2026-10-05 10:00:00+00', valid_from: '2026-10-05 10:00:00+00', valid_to: null, status: 'Occurred', is_deleted: false}
+          - {appointment_id: '2', version_number: 1, version_stage: 'booking', stage_order: 1, is_late_arrival: false, loaded_at: '2026-10-10 10:00:00+00', valid_from: '2026-10-10 10:00:00+00', valid_to: null, status: null, is_deleted: false}
+          - {appointment_id: '3', version_number: 1, version_stage: 'status', stage_order: 2, is_late_arrival: false, loaded_at: '2026-09-21 10:00:00+00', valid_from: '2026-09-21 10:00:00+00', valid_to: null, status: 'Occurred', is_deleted: false}
+          - {appointment_id: '3', version_number: 2, version_stage: 'booking', stage_order: 1, is_late_arrival: true, loaded_at: '2026-09-21 11:00:00+00', valid_from: null, valid_to: null, status: null, is_deleted: false}
+          - {appointment_id: '4', version_number: 1, version_stage: 'booking', stage_order: 1, is_late_arrival: false, loaded_at: '2026-09-20 09:00:00+00', valid_from: '2026-09-20 09:00:00+00', valid_to: '2026-09-25 09:00:00+00', status: null, is_deleted: false}
+          - {appointment_id: '4', version_number: 2, version_stage: 'status', stage_order: 2, is_late_arrival: false, loaded_at: '2026-09-25 09:00:00+00', valid_from: '2026-09-25 09:00:00+00', valid_to: '2026-10-06 09:00:00+00', status: 'No-Show', is_deleted: false}
+          - {appointment_id: '4', version_number: 3, version_stage: 'status', stage_order: 2, is_late_arrival: false, loaded_at: '2026-10-06 09:00:00+00', valid_from: '2026-10-06 09:00:00+00', valid_to: null, status: 'Occurred', is_deleted: false}
+          - {appointment_id: '5', version_number: 1, version_stage: 'booking', stage_order: 1, is_late_arrival: false, loaded_at: '2026-09-20 09:00:00+00', valid_from: '2026-09-20 09:00:00+00', valid_to: '2026-09-28 09:00:00+00', status: null, is_deleted: false}
+          - {appointment_id: '5', version_number: 2, version_stage: 'deletion', stage_order: 3, is_late_arrival: false, loaded_at: '2026-09-28 09:00:00+00', valid_from: '2026-09-28 09:00:00+00', valid_to: null, status: 'Occurred', is_deleted: true}
+          - {appointment_id: '5', version_number: 3, version_stage: 'status', stage_order: 2, is_late_arrival: true, loaded_at: '2026-09-28 10:00:00+00', valid_from: null, valid_to: null, status: 'Occurred', is_deleted: false}
+    expect:
+      rows:
+        - {appointment_id: '1', version_stage: 'booking', status: null, is_deleted: false, version_count: 1, is_out_of_order: false, is_status_corrected: false}
+        - {appointment_id: '3', version_stage: 'status', status: 'Occurred', is_deleted: false, version_count: 2, is_out_of_order: true, is_status_corrected: false}
+        - {appointment_id: '4', version_stage: 'status', status: 'No-Show', is_deleted: false, version_count: 2, is_out_of_order: false, is_status_corrected: false}
+        - {appointment_id: '5', version_stage: 'deletion', status: 'Occurred', is_deleted: true, version_count: 3, is_out_of_order: true, is_status_corrected: false}
+
+  - name: current_state_with_every_row_shows_later_statuses
+    description: >
+      The same history with no cut-off: the statuses loaded after the close now count (1 and 4), the
+      appointment first loaded after it is there (2), and late rows still never win (3 and 5).
+    model: int_appointments__current
+    overrides:
+      vars:
+        as_of: ""
+    given:
+      - input: ref('int_appointments__history')
+        rows: *current_state_history
+    expect:
+      rows:
+        - {appointment_id: '1', version_stage: 'status', status: 'Occurred', is_deleted: false, version_count: 2, is_out_of_order: false, is_status_corrected: false}
+        - {appointment_id: '2', version_stage: 'booking', status: null, is_deleted: false, version_count: 1, is_out_of_order: false, is_status_corrected: false}
+        - {appointment_id: '3', version_stage: 'status', status: 'Occurred', is_deleted: false, version_count: 2, is_out_of_order: true, is_status_corrected: false}
+        - {appointment_id: '4', version_stage: 'status', status: 'Occurred', is_deleted: false, version_count: 3, is_out_of_order: false, is_status_corrected: true}
+        - {appointment_id: '5', version_stage: 'deletion', status: 'Occurred', is_deleted: true, version_count: 3, is_out_of_order: true, is_status_corrected: false}
+
+  - name: persons_match_on_name_birth_date_and_a_shared_contact
+    description: >
+      Accounts are one person when they share first name, last name (in any letter case) and date of
+      birth, and also a phone or an email (1-2, 61-62), including through a third account (11-13). A
+      name and birth date alone aren't enough (21-22, a pending pair), and a different birth date never
+      matches (71). Test accounts are never matched (31-32). The seed keeps apart a pair the rule
+      matches (41-42, entered in reverse order) and merges a pair it misses (51-52). person_id is the
+      lowest id of the group.
+    model: int_clients__persons
+    given:
+      - input: ref('stg_ehr__clients')
+        rows:
+          - {client_id: '10000001', first_name: 'Ann', last_name: 'Lee', date_of_birth: '1990-01-01', phone: '+15550000001', email: 'ann1@example.com', is_test_account: false}
+          - {client_id: '10000002', first_name: 'Ann', last_name: 'Lee', date_of_birth: '1990-01-01', phone: '+15550000001', email: 'ann2@example.com', is_test_account: false}
+          - {client_id: '10000011', first_name: 'Bo', last_name: 'Park', date_of_birth: '1985-05-05', phone: '+15550000011', email: 'bo@example.com', is_test_account: false}
+          - {client_id: '10000012', first_name: 'Bo', last_name: 'Park', date_of_birth: '1985-05-05', phone: '+15550000012', email: 'bo@example.com', is_test_account: false}
+          - {client_id: '10000013', first_name: 'Bo', last_name: 'Park', date_of_birth: '1985-05-05', phone: '+15550000012', email: 'bo3@example.com', is_test_account: false}
+          - {client_id: '10000021', first_name: 'Cy', last_name: 'Diaz', date_of_birth: '1970-07-07', phone: '+15550000021', email: 'cy1@example.com', is_test_account: false}
+          - {client_id: '10000022', first_name: 'Cy', last_name: 'Diaz', date_of_birth: '1970-07-07', phone: null, email: 'cy2@example.com', is_test_account: false}
+          - {client_id: '10000031', first_name: 'Test', last_name: 'Patient', date_of_birth: '2000-01-01', phone: '+15550000031', email: 'ops-testing+1@clinic.internal', is_test_account: true}
+          - {client_id: '10000032', first_name: 'Test', last_name: 'Patient', date_of_birth: '2000-01-01', phone: '+15550000031', email: 'ops-testing+2@clinic.internal', is_test_account: true}
+          - {client_id: '10000041', first_name: 'Di', last_name: 'Eng', date_of_birth: '1995-09-09', phone: '+15550000041', email: 'di1@example.com', is_test_account: false}
+          - {client_id: '10000042', first_name: 'Di', last_name: 'Eng', date_of_birth: '1995-09-09', phone: '+15550000041', email: 'di2@example.com', is_test_account: false}
+          - {client_id: '10000051', first_name: 'Ed', last_name: 'Fox', date_of_birth: '1960-01-01', phone: '+15550000051', email: 'ed@example.com', is_test_account: false}
+          - {client_id: '10000052', first_name: 'Edward', last_name: 'Fox', date_of_birth: '1960-01-01', phone: '+15550000052', email: 'edward@example.com', is_test_account: false}
+          - {client_id: '10000061', first_name: 'gia', last_name: 'ho', date_of_birth: '1999-12-31', phone: '+15550000061', email: 'gia1@example.com', is_test_account: false}
+          - {client_id: '10000062', first_name: 'Gia', last_name: 'Ho', date_of_birth: '1999-12-31', phone: '+15550000061', email: 'gia2@example.com', is_test_account: false}
+          - {client_id: '10000071', first_name: 'Ann', last_name: 'Lee', date_of_birth: '1991-01-01', phone: '+15550000001', email: 'ann1@example.com', is_test_account: false}
+      - input: ref('person_match_overrides')
+        rows:
+          - {client_id_a: '10000021', client_id_b: '10000022', decision: 'pending', note: 'made up'}
+          - {client_id_a: '10000042', client_id_b: '10000041', decision: 'different_people', note: 'made up'}
+          - {client_id_a: '10000051', client_id_b: '10000052', decision: 'same_person', note: 'made up'}
+    expect:
+      rows:
+        - {client_id: '10000001', person_id: '10000001', person_account_count: 2, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000002', person_id: '10000001', person_account_count: 2, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000011', person_id: '10000011', person_account_count: 3, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000012', person_id: '10000011', person_account_count: 3, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000013', person_id: '10000011', person_account_count: 3, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000021', person_id: '10000021', person_account_count: 1, is_matched_manually: false, has_pending_match: true}
+        - {client_id: '10000022', person_id: '10000022', person_account_count: 1, is_matched_manually: false, has_pending_match: true}
+        - {client_id: '10000031', person_id: '10000031', person_account_count: 1, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000032', person_id: '10000032', person_account_count: 1, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000041', person_id: '10000041', person_account_count: 1, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000042', person_id: '10000042', person_account_count: 1, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000051', person_id: '10000051', person_account_count: 2, is_matched_manually: true, has_pending_match: false}
+        - {client_id: '10000052', person_id: '10000051', person_account_count: 2, is_matched_manually: true, has_pending_match: false}
+        - {client_id: '10000061', person_id: '10000061', person_account_count: 2, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000062', person_id: '10000061', person_account_count: 2, is_matched_manually: false, has_pending_match: false}
+        - {client_id: '10000071', person_id: '10000071', person_account_count: 1, is_matched_manually: false, has_pending_match: false}

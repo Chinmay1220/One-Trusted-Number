@@ -93,7 +93,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | Done |
 | 7. Choose the definition | Show the September number under each open choice, then decide | Done |
 | 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | Done |
-| 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | To do |
+| 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | Done |
 | 10. Write-ups | The note to the finance lead, next steps and the README | To do |
 | 11. Fresh-clone run | Clone the repo, follow the README, get the same numbers | To do |
 
@@ -106,7 +106,11 @@ own and recorded in [steps.md](steps.md).
 - **Prove the starting point first.** Both original numbers are reproduced exactly before anything
   changes.
 - **Flag problems; don't drop rows.** A bad record stays visible, with a flag saying why it's excluded.
-- **Every known problem gets a test.** Known issues warn; new or growing ones fail the build.
+- **Every known problem gets a test.** Known issues warn; new or growing ones fail the build. Each
+  one is listed, with its size, its effect and the fix to ask for, in `rpt_data_quality`.
+- **A test counts only once it has been seen to fail.** For every custom test there is a deliberate
+  break that it catches, run by `validation/prove_tests_can_fail.py` on copies of the database and the
+  project.
 - **Rules rest on evidence, and their assumptions are tested.** A fix such as ignoring rows that
   arrive late is backed by a check of the whole history, and by tests that fail if the data stops
   fitting the assumption behind it, instead of silently giving a wrong answer.
