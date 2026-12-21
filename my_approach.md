@@ -78,22 +78,22 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 
 ## 4. Build in small, checked steps
 
-| Step | What it does |
-|---|---|
-| 1. Set up the project | Python environment, pinned versions, dbt and DuckDB configuration |
-| 2. Connect the sources | Each CSV becomes a dbt source, read as text, with every column described |
-| 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic |
-| 4. Staging models | One model per file: clean, cast and flag problems, drop nothing |
-| 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts |
-| 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table |
-| 7. Choose the definition | Show the September number under each open choice, then decide |
-| 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row |
-| 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report |
-| 10. Write-ups | The note to the finance lead, next steps and the README |
-| 11. Fresh-clone run | Clone the repo, follow the README, get the same numbers |
+| Step | What it does | Status |
+|---|---|---|
+| 1. Set up the project | Python environment, pinned versions, dbt and DuckDB configuration | Done |
+| 2. Connect the sources | Each CSV becomes a dbt source, read as text, with every column described | Done |
+| 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic | To do |
+| 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | To do |
+| 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | To do |
+| 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | To do |
+| 7. Choose the definition | Show the September number under each open choice, then decide | To do |
+| 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | To do |
+| 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | To do |
+| 10. Write-ups | The note to the finance lead, next steps and the README | To do |
+| 11. Fresh-clone run | Clone the repo, follow the README, get the same numbers | To do |
 
 Each step ends with a check, and I move on only when it passes. Each finished step is committed on its
-own.
+own and recorded in [steps.md](steps.md).
 
 ## 5. Principles I'm holding to
 

@@ -224,3 +224,51 @@ On macOS or Linux, create and activate the environment with `python3.12 -m venv 
 - The DuckDB command-line tool runs SQL files with `duckdb -f file.sql`. That form also works in
   PowerShell, which doesn't support the brief's `duckdb < file.sql`.
 - The data files, both queries and the README are unchanged.
+
+## 7. Build step 2: connect the five files as sources (done)
+
+**What I did**
+
+- Declared each CSV as a dbt source, in two files:
+  - `models/staging/ehr/_ehr__sources.yml`: source `ehr`, with `ehr_clients`, `ehr_appointments`
+    and `ehr_appointment_types`.
+  - `models/staging/crm/_crm__sources.yml`: source `crm`, with `crm_contacts_full` and
+    `crm_contacts_incremental`.
+- Pointed each source at its file with dbt-duckdb's `external_location` setting. For example,
+  `{{ source('ehr', 'ehr_clients') }}` compiles to `read_csv('data/ehr_clients.csv', all_varchar = true)`.
+  The EHR files share one pattern, `data/{name}.csv`. Each CRM table names its dated file, so the table
+  names stay the same when a new export arrives.
+- Read every file as text (`all_varchar = true`), the same way the two original queries read them.
+  Nothing is converted on the way in; the staging models (step 4) cast each column explicitly.
+- Listed and described every column: what it holds, its format, and any known quirk. For example,
+  `ehr_clients.updated_at` never reflects edits, and the incremental CRM export names the EHR link
+  `ehr_patient_id`.
+- Documented `ehr_patient_id` as delivered. Mapping it to `ehr_client_id` is a staging job (step 4).
+
+**Commands**
+
+```powershell
+dbt parse
+dbt ls --resource-type source
+dbt show --inline "select count(*) from {{ source('ehr', 'ehr_clients') }}"
+```
+
+**Checks**
+
+- All five sources resolve to the right file, checked in dbt's compiled manifest
+  (`target/manifest.json`).
+- Every row comes through dbt:
+
+  | Source | Rows |
+  |---|---|
+  | `ehr.ehr_clients` | 42,856 |
+  | `ehr.ehr_appointments` | 182,903 |
+  | `ehr.ehr_appointment_types` | 8 |
+  | `crm.crm_contacts_full` | 52,983 |
+  | `crm.crm_contacts_incremental` | 7,916 |
+
+  The two CRM exports hold 60,899 rows between them.
+- A short script compared the documented columns with each file's header. They match exactly, with the
+  same names in the same order, and every column is read as text and has a description. This check
+  becomes a permanent dbt test with the other tests.
+- `dbt parse` passes. Its only warning is still the expected one about layers with no models yet.

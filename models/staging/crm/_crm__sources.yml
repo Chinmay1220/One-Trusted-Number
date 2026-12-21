@@ -1,0 +1,85 @@
+version: 2
+
+sources:
+  - name: crm
+    description: >
+      CRM (marketing and admissions) contacts. A contact is created when a prospective client gives
+      an email or phone number, usually before they have an EHR account. When a lead becomes a
+      client, the intake app writes their EHR client id onto the contact. Delivered as a full export
+      plus an incremental export of contacts created or updated since. Each file is read as text,
+      exactly as delivered; staging models cast and clean it. Timestamps are UTC with milliseconds,
+      e.g. 2026-09-15T03:59:00.000Z.
+    tables:
+      - name: crm_contacts_full
+        description: >
+          Full export taken 2026-09-14, covering changes up to 2026-09-15 03:59 UTC (11:59 pm on
+          Sep 14, New York time).
+        config:
+          meta:
+            external_location: "read_csv('data/crm_contacts_full_2026-09-14.csv', all_varchar = true)"
+        columns:
+          - name: id
+            description: >
+              CRM contact id: a 24-character hex ObjectId. Its first 8 characters encode the
+              creation time.
+          - name: first_name
+            description: First name.
+          - name: last_name
+            description: Last name.
+          - name: emails
+            description: >
+              JSON array of objects with "type" (home or other) and "email". Can be empty.
+          - name: phones
+            description: >
+              JSON array of objects with "type" (mobile) and "phone" (+1 and 10 digits). Can be
+              empty.
+          - name: ehr_client_id
+            description: >
+              EHR client id (ehr_clients.id), written once the lead becomes a client. Blank for
+              leads.
+          - name: external_id
+            description: ehr_ followed by ehr_client_id when linked, otherwise blank.
+          - name: created_at
+            description: When the contact was created.
+          - name: updated_at
+            description: Last update time. Some values were replaced by the export's cut-off time.
+          - name: deleted_at
+            description: Soft-delete time. Blank unless deleted.
+
+      - name: crm_contacts_incremental
+        description: >
+          Contacts created or updated after the full export. The file name gives the window as
+          2026-09-15 to 2026-10-31; updates run to 2026-11-01 06:00 UTC, the extract moment. Each row
+          is the contact as it stood at the extract. Same columns as the full export, except that the
+          EHR link is named ehr_patient_id.
+        config:
+          meta:
+            external_location: "read_csv('data/crm_contacts_incremental_2026-09-15_2026-10-31.csv', all_varchar = true)"
+        columns:
+          - name: id
+            description: >
+              CRM contact id: a 24-character hex ObjectId. Its first 8 characters encode the
+              creation time.
+          - name: first_name
+            description: First name.
+          - name: last_name
+            description: Last name.
+          - name: emails
+            description: >
+              JSON array of objects with "type" (home or other) and "email". Can be empty.
+          - name: phones
+            description: >
+              JSON array of objects with "type" (mobile) and "phone" (+1 and 10 digits). Can be
+              empty.
+          - name: ehr_patient_id
+            description: >
+              EHR client id (ehr_clients.id), written once the lead becomes a client. The same field
+              as ehr_client_id in the full export, under a different name. Blank for leads.
+          - name: external_id
+            description: ehr_ followed by ehr_patient_id when linked, otherwise blank.
+          - name: created_at
+            description: When the contact was created.
+          - name: updated_at
+            description: Last update time.
+          - name: deleted_at
+            description: Soft-delete time. Blank unless deleted.

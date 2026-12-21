@@ -1,0 +1,101 @@
+version: 2
+
+sources:
+  - name: ehr
+    description: >
+      EHR (electronic health record) extracts as of 2026-11-01. The EHR is the clinical system of
+      record: a client account is created at intake, and every appointment is scheduled, attended
+      and documented here. Each file is read as text, exactly as delivered; staging models cast
+      and clean it.
+    config:
+      meta:
+        external_location: "read_csv('data/{name}.csv', all_varchar = true)"
+    tables:
+      - name: ehr_clients
+        description: >
+          One row per EHR client account, created at intake. One person can hold several accounts.
+          Timestamps are local time with a UTC offset, e.g. 2026-03-08 01:37:25 -0500.
+        columns:
+          - name: id
+            description: EHR client id, 8 digits. Unique per account.
+          - name: first_name
+            description: First name, as entered.
+          - name: last_name
+            description: Last name, as entered.
+          - name: dob
+            description: Date of birth, YYYY-MM-DD.
+          - name: email
+            description: >
+              Email address as entered by the client, in mixed case. Some addresses are shared by
+              different people or belong to a referral agency; @clinic.internal marks internal and
+              test accounts.
+          - name: phone_number
+            description: >
+              Phone number as entered by the client, in many formats, sometimes with an extension.
+          - name: timezone
+            description: >
+              Client's IANA timezone, if set (e.g. America/New_York). Blank for over half of
+              clients; a few are set to Asia/Dhaka.
+          - name: created_at
+            description: When the account was created.
+          - name: updated_at
+            description: >
+              Last update time. It only ever equals created_at, archived_at or deleted_at, so it
+              doesn't show edits to other fields.
+          - name: archived_at
+            description: >
+              When the client was archived (made inactive). Some values were stamped in bulk at the
+              extract moment and aren't real archive dates.
+          - name: deleted_at
+            description: Soft-delete time. Blank unless deleted.
+
+      - name: ehr_appointments
+        description: >
+          The appointment load log. The loader writes a new row every time it sees an appointment
+          change, so one appointment appears on several rows, and its current state has to be
+          rebuilt from its history. Timestamps are local time with a UTC offset, except _loaded_at,
+          which is UTC.
+        columns:
+          - name: id
+            description: Appointment id, 9 digits. Repeats across rows, one row per loaded version.
+          - name: client_id
+            description: EHR client id (ehr_clients.id). Group sessions have one row per attendee.
+          - name: appointment_type_id
+            description: Appointment type (ehr_appointment_types.id).
+          - name: is_group
+            description: "'true' for a group session, otherwise 'false'."
+          - name: start
+            description: Scheduled start.
+          - name: created_at
+            description: When the appointment was booked.
+          - name: status
+            description: >
+              Occurred, Cancelled, No-Show, Re-Scheduled or Late Cancellation; blank while not yet
+              set.
+          - name: status_changed_at
+            description: When the status was last set. Blank exactly when status is blank.
+          - name: deleted_at
+            description: Soft-delete time. Blank unless deleted.
+          - name: _loaded_at
+            description: >
+              When this row was loaded, in UTC (e.g. 2026-10-03T12:00:00Z). An appointment's rows
+              aren't always loaded in the order its changes happened.
+
+      - name: ehr_appointment_types
+        description: Lookup of appointment types.
+        columns:
+          - name: id
+            description: >
+              Appointment type id. The hundreds digit is the category: 1xx assessments, 2xx
+              individual therapy, 3xx group, 4xx family, 5xx peer support, 6xx intake consultation.
+          - name: name
+            description: Type name.
+          - name: cpt_category
+            description: >
+              Grouping label, not an actual CPT code. 'initial_assessment' marks a first (intake)
+              assessment and covers both 101 (first-time client) and 102 (returning client). Blank
+              for 601.
+          - name: is_billable
+            description: "'true' for types Finance treats as billable."
+          - name: is_group
+            description: "'true' for group session types."
