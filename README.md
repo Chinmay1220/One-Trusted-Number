@@ -11,7 +11,7 @@ All data is synthetic. Budget 3–4 hours. Use dbt with DuckDB; no cloud account
 2. A reconciliation of the two numbers below, and the definition you would use.
 3. A half-page note to the finance lead explaining the gap.
 4. A short list of what you'd do next.
-5. A README covering how to run your project and the decisions you made, including how you used AI tools.
+
 
 ## The two numbers
 
