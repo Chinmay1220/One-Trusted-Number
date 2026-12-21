@@ -29,8 +29,13 @@ vars:
   as_of: ""
   # Reporting timezone (glossary: report dates in America/New_York).
   report_tz: "America/New_York"
-  # First day of the month being reconciled.
+  # First day of the month that rpt_definition_options and the from-scratch check report on.
   report_month: "2026-09-01"
+  # The month both original queries report, and the moment Finance's query cuts its data at
+  # (_loaded_at <= 2026-10-03T12:00:00Z). The reconciliation explains those two numbers, so these come
+  # from the queries; they aren't settings to change.
+  queries_month: "2026-09-01"
+  finance_close_at: "2026-10-03 12:00:00+00"
 
 data_tests:
   # Keep the failing rows of every test in the database (schema main_dbt_test__audit), so warnings

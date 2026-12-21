@@ -1,0 +1,169 @@
+version: 2
+
+models:
+  - name: rpt_reconciliation
+    description: >
+      The two reconciliation bridges, from Finance's 369 and from Marketing's 234 to the trusted number
+      in docs/definition.md, one step per difference. Fixes to bugs in each query come first, then
+      definition choices, then (for Finance) what changed after its close. Both bridges cover
+      September 2026 and are the same whatever as_of a build uses.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['bridge', 'step_order']
+    columns:
+      - name: bridge
+        description: Finance or Marketing.
+        data_tests:
+          - not_null
+      - name: step_order
+        description: Position of the step in its bridge, from 0 (the original query).
+        data_tests:
+          - not_null
+      - name: step
+        description: What the step changes.
+        data_tests:
+          - not_null
+      - name: category
+        description: >
+          starting point (the original query), fix (a bug in the query), definition (a choice in
+          docs/definition.md) or timing (what changed after Finance's close).
+        data_tests:
+          - not_null
+      - name: unit
+        description: What is counted after the step - CRM contacts, EHR accounts or people.
+        data_tests:
+          - not_null
+      - name: count_after
+        description: The number after the step; 0 if the step counts nobody.
+        data_tests:
+          - not_null
+      - name: change
+        description: count_after minus the previous step's; null for the starting point.
+      - name: added
+        description: Members the step added, counted per person (see rpt_reconciliation_changes).
+      - name: removed
+        description: >
+          Members the step removed, counted per person. A step that changes the unit removes the
+          duplicates it merges.
+      - name: explanation
+        description: Why the step is needed.
+        data_tests:
+          - not_null
+
+  - name: rpt_reconciliation_changes
+    description: >
+      The people each reconciliation step adds or removes. One row per bridge, step and person whose
+      count changes at that step, with the members (contacts, accounts or people) counted for them before
+      and after. Ids only.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['bridge', 'step_order', 'person_id']
+      - dbt_utils.expression_is_true:
+          name: rpt_reconciliation_changes_only_real_changes
+          description: Every row records a change.
+          arguments:
+            expression: "change <> 0"
+    columns:
+      - name: bridge
+        description: Finance or Marketing.
+        data_tests:
+          - not_null
+      - name: step_order
+        description: The step, as in rpt_reconciliation.
+        data_tests:
+          - not_null
+      - name: step
+        description: What the step changes.
+      - name: person_id
+        description: The person whose count changes.
+        data_tests:
+          - not_null
+      - name: member_ids_before
+        description: The contacts, accounts or person counted for them before the step; null if none.
+      - name: member_ids_after
+        description: The contacts, accounts or person counted for them after the step; null if none.
+      - name: members_before
+        description: How many members they contributed before the step.
+      - name: members_after
+        description: How many members they contribute after the step.
+      - name: change
+        description: members_after minus members_before.
+
+  - name: rpt_reconciliation_populations
+    description: >
+      Who is counted after each step of the two bridges: one row per bridge, step and counted member (a
+      CRM contact, an EHR account or a person, depending on the step's unit), with the person behind it.
+      Step 0 of each bridge re-implements the original query, and a test checks it counts exactly the
+      same members as the query. Built only from inputs that don't depend on as_of.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['bridge', 'step_order', 'member_id']
+    columns:
+      - name: bridge
+        description: Finance or Marketing.
+        data_tests:
+          - not_null
+      - name: step_order
+        description: The step, as in rpt_reconciliation_steps.
+        data_tests:
+          - not_null
+      - name: step
+        description: What the step changes, from rpt_reconciliation_steps.
+        data_tests:
+          - not_null:
+              name: rpt_reconciliation_populations_step_is_defined
+              description: Every counted member belongs to a step that rpt_reconciliation_steps defines.
+      - name: member_id
+        description: The counted member - a CRM contact id, an EHR client id or a person id.
+        data_tests:
+          - not_null
+      - name: person_id
+        description: The person behind the member; the member itself when the step counts people.
+        data_tests:
+          - not_null
+
+  - name: rpt_reconciliation_steps
+    description: >
+      The steps of the two bridges, in order: what each step changes, what kind of change it is, what it
+      counts and why. rpt_reconciliation_populations builds who each step counts.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['bridge', 'step_order']
+    columns:
+      - name: bridge
+        description: Finance or Marketing.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Finance', 'Marketing']
+      - name: step_order
+        description: Position of the step in its bridge, from 0 (the original query).
+        data_tests:
+          - not_null
+      - name: step
+        description: What the step changes.
+        data_tests:
+          - not_null
+      - name: category
+        description: starting point, fix, definition or timing.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['starting point', 'fix', 'definition', 'timing']
+      - name: unit
+        description: What the step counts - contacts, accounts or people.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['contacts', 'accounts', 'people']
+      - name: explanation
+        description: Why the step is needed.
+        data_tests:
+          - not_null

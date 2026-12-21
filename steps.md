@@ -724,3 +724,126 @@ dbt build --vars '{as_of: "2026-11-03 12:00:00+00"}'   # at the November close: 
 - **`dbt build`:** 135 pass, 14 warn (the known problems from earlier steps), 0 errors, by default and
   at Finance's close. The baselines still give 369 and 234.
 - **Docs:** every column of every model is documented, in table order.
+
+## 13. Build step 8: reconcile 369 and 234 (done)
+
+**What I built**
+
+Four models in `models/reports/reconciliation/`:
+
+- `rpt_reconciliation_steps` (18 rows): each step of both bridges, with its category (starting point,
+  fix, definition or timing), what it counts (contacts, accounts or people) and why it's needed.
+- `rpt_reconciliation_populations` (6,535 rows): who is counted after each step, with the person behind
+  each member.
+- `rpt_reconciliation_changes` (230 rows): every person a step adds or removes, with the contacts,
+  accounts or person counted for them before and after.
+- `rpt_reconciliation` (18 rows): the two bridges, with the count after each step, the change, and how
+  many it added and removed.
+
+Also:
+
+- Two variables in `dbt_project.yml`, taken from the queries rather than settings to change:
+  `queries_month` (2026-09-01) and `finance_close_at` (2026-10-03 12:00 UTC).
+- [docs/reconciliation.md](docs/reconciliation.md): both bridges, with what each step moved and why.
+
+**The bridges**
+
+| Finance | Change | Count | Marketing | Change | Count |
+|---|---|---|---|---|---|
+| 0. Finance's query | | 369 | 0. Marketing's query | | 234 |
+| 1. Months in New York time | +8 −1 | 376 | 1. Both CRM exports read correctly | +109 | 343 |
+| 2. Statuses hidden by out-of-order rows | +2 | 378 | 2. Statuses hidden by out-of-order rows | +1 | 344 |
+| 3. Test and internal accounts left out | −2 | 376 | 3. Deleted appointments aren't visits | +26 −3 | 367 |
+| 4. People, not accounts | 0 | 376 | 4. Test and internal accounts left out | 0 | 367 |
+| 5. Deleted accounts left out | 0 | 376 | 5. People, not contacts | −8 | 359 |
+| 6. Visits documented after the close | +22 −3 | 395 | 6. First visit on any of the person's accounts | +1 −4 | 356 |
+| 7. Accounts deleted after the close | −1 | 394 | 7. Deleted accounts left out | −1 | 355 |
+| | | | 8. No CRM contact needed | +21 | 376 |
+| | | | 9. Initial assessments in the month, not first visits | +18 | 394 |
+
+Bug fixes move Finance by +7 and Marketing by +133. Definition choices move Finance by 0 and Marketing by
++27. What changed after Finance's close adds 18 to Finance.
+
+**What the data showed**
+
+- **The renamed CRM column is the largest single cause:** 109 contacts. 58 were linked to their EHR
+  account after the Sept 14 full export, and 51 were created after it.
+- **Finance's query is close.** Its bugs move it by 7, to 376, which is the definition applied at its
+  close. The other 18 are 19 more people whose visits were documented late (17 with no status at the
+  close and 5 No-Shows, now Occurred, less 3 changed to Cancelled), and 1 account deleted since.
+- **The hidden statuses are booking rows that loaded 68 and 35 minutes after the Occurred status**
+  (appointments 900091013 and 900091492).
+- **Marketing's step 6 works both ways.** 4 people first seen months earlier on another account drop
+  out. 1 person whose contact is on an older account with no visits is added.
+- **The 20 returning clients reconcile.** Marketing's last step adds 18 people with an earlier visit.
+  The other 2 are type 102 assessments with no earlier visit on record, already counted at step 8.
+- **Steps that change nothing are kept.** Finance's people and deleted-account steps, and Marketing's
+  internal-account step, show that those rule differences don't matter for September.
+
+**Tests**
+
+- Each model's grain is unique, keys are never empty, and bridge, category and unit take only their
+  allowed values.
+- Every counted member belongs to a step that `rpt_reconciliation_steps` defines, and every row of
+  `rpt_reconciliation_changes` records a real change.
+- `assert_reconciliation_bridges_hold` fails if:
+  - either bridge doesn't start from exactly the accounts or contacts its original query counts,
+    compared one by one;
+  - steps don't run 0, 1, 2… without gaps, a step counts nobody, or a step counts something other than
+    its unit;
+  - a step's count isn't the previous count plus the people it added, minus those it removed;
+  - the bridges end at different numbers, or not at the monthly mart's 1AC (with `as_of` unset);
+  - with `as_of` at Finance's close, Finance's last step before the timing steps isn't that build's 1AC.
+
+**Loopholes closed while building**
+
+- **Jinja trimming broke the SQL.** `{%- set ... -%}` swallowed the line break after the header comment,
+  so the first line of SQL became part of the comment and the model failed to parse. Plain tags fixed
+  it.
+- **A check that couldn't fail.** Comparing each count with the previous count plus `change` always
+  holds, since `change` is computed from the counts. The test uses the added and removed people from
+  `rpt_reconciliation_changes` instead.
+- **A person could have been counted twice at a people step.** Someone reaching a step through two
+  accounts or contacts would have had two rows there, breaking the model's grain. Each population now
+  carries its person, and people steps select distinct people.
+- **A step that counted nobody would have vanished.** The step names came from the member rows. The
+  steps now live in their own model, the bridge shows 0 for an empty step, and the test fails on it.
+- **The bridges could have drifted with `as_of`.** They explain fixed numbers from fixed moments, so
+  they use only inputs that don't depend on `as_of`, and the test compares them with the mart only when
+  `as_of` is unset or at Finance's close.
+- **128-bit integers.** DuckDB sums whole numbers into 128-bit integers, which other tools handle
+  badly. Added and removed are cast to regular 64-bit integers.
+
+**Commands**
+
+```powershell
+dbt build
+dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # the bridges don't change; Finance's step 5 matches the close
+duckdb one_trusted_number.duckdb -c "select * from rpt_reconciliation order by bridge, step_order"
+```
+
+**Checks**
+
+- **Starting points:** both re-implemented queries count exactly the original queries' accounts and
+  contacts, with none extra and none missing.
+- **Every step adds up:** each step's change equals the sum of its per-person changes. The 230 change
+  rows net to +185, which is (394 − 369) + (394 − 234).
+- **The facts behind each step:** checked against the appointment history and both CRM exports. That
+  covers the Sept 30 evening assessments, the late booking rows, the statuses changed after the close,
+  and the CRM status of the 21 people with no contact.
+- **Both views:** with `as_of` unset, both bridges end at 394, the mart's 1AC. At Finance's close, the
+  bridges are unchanged, and Finance's step 5 (376) equals the mart there.
+- **Tests can fail:** on copies of the database I made 14 changes, one rule broken in each. I changed a
+  starting member, dropped one, removed a step, emptied a step and rebuilt the bridge, and miscounted the
+  people added. I moved one bridge's end and changed the mart's 1AC. I mislabelled the unit of three
+  steps, put a member at an undefined step, duplicated a member, zeroed a change and changed the mart's
+  1AC at the close. Each was caught; the untouched copies pass, by default and at the close. Only the
+  new empty-step check catches an empty middle step, since the counts around it still add up.
+- **Machine independence:** the four reconciliation models and the monthly mart are identical under
+  UTC, Tokyo and Los Angeles sessions.
+- **`dbt build`:** 169 pass, 14 warn (the known problems from earlier steps), 0 errors, by default and at
+  Finance's close. The baselines still give 369 and 234.
+- **Docs:** every column of every model is documented, in table order.
+- **A DuckDB trap for ad-hoc queries:** a correlated `not exists` against the `int_clients__persons`
+  view ran out of memory (12.5 GiB). DuckDB pushes the outer row into the view's recursive query, which
+  then runs once per account. The same check as a join is instant. No model uses that pattern.
