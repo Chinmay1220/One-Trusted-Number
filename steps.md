@@ -1,0 +1,226 @@
+# Steps taken
+
+A running record of what I've done on this project, in order, and what each step produced. I add each
+step here as I finish it. [my_approach.md](my_approach.md) explains the reasoning behind the steps.
+
+Counts in sections 2 and 3 come from my initial profiling in DuckDB. The dbt project recomputes the ones
+that matter in its models and data-quality report.
+
+## 1. Read the brief
+
+The brief asks for four deliverables: dbt staging and mart models with tests, a reconciliation of the
+two numbers with a recommended definition, a half-page note to the finance lead, and a short list of next
+steps. The README must also explain how the feeds would be loaded incrementally in production.
+
+Two glossary definitions matter most:
+
+- **1AB** (first appointments booked): distinct clients with an initial assessment booked in the period,
+  counted on the booking date.
+- **1AC** (first appointments completed): distinct clients with an initial assessment that occurred in
+  the period, counted on the appointment start.
+
+Dates are reported in America/New_York.
+
+## 2. Profiled the five data files
+
+I read every file as plain text, so nothing was silently converted, and checked each one in five parts:
+what it is, what each column means, size and format, a value-by-value check, and an overall verdict.
+
+### `ehr_clients.csv`: one row per EHR client account
+
+- 42,856 rows, 11 columns.
+- 610 people hold 1,222 accounts between them: duplicate accounts for the same person.
+- 95 accounts use `@clinic.internal` addresses: 20 test accounts and 75 with ordinary names.
+- 2,026 archive dates are all stamped at the moment of the extract, so they aren't real archive dates.
+- 50 clients have the timezone `Asia/Dhaka`.
+- 7 creation times fall inside the hour skipped when clocks sprang forward (Mar 9, 2025 and Mar 8,
+  2026).
+- Phone numbers come in many formats; all 42,326 convert cleanly to `+1XXXXXXXXXX`.
+- `updated_at` only ever copies the created, archived or deleted time.
+
+### `ehr_appointments.csv`: the appointment load log
+
+- 182,903 rows, 10 columns, covering 93,961 appointments. The loader writes a new row each time it sees
+  a change.
+- 913 rows are exact duplicates.
+- 246 appointments have rows loaded out of order. For 244 of them the latest row shows an empty status,
+  hiding the real one; 8 of those are completed visits.
+- 3,030 past appointments were never given a status.
+- 590 appointments are deleted, and 476 of them are marked as completed.
+- 220 statuses were corrected after the fact, so counts depend on when you look.
+- 2,455 rows were loaded after the extract date.
+- 224 appointments are stamped in Dhaka time.
+- There is no group session ID.
+
+### `ehr_appointment_types.csv`: appointment type lookup
+
+- 8 rows, 5 columns.
+- Types 101 (first-time client) and 102 (returning client) both carry
+  `cpt_category = 'initial_assessment'`, so the category alone can't tell them apart.
+- Type 601 has no category and is never used.
+
+### `crm_contacts_full_2026-09-14.csv`: full CRM export taken Sep 14, 2026
+
+- 52,983 rows, 10 columns.
+- 2,340 EHR clients have no contact.
+- 83 contacts link to EHR clients that don't exist.
+- 114 clients were also entered as a separate, unlinked lead.
+- 277 contacts have no email and no phone.
+- 4,072 `updated_at` values were replaced by the export's cut-off time.
+
+### `crm_contacts_incremental_2026-09-15_2026-10-31.csv`: contacts created or updated after the full export
+
+- 7,916 rows, 10 columns.
+- The EHR link column is named `ehr_patient_id`, not `ehr_client_id`, on every row.
+- 123 new contacts duplicate an existing contact.
+- 147 EHR clients created in this window have no contact in either export.
+- 21 contacts were created after the extract.
+
+For `ehr_clients.csv` I also listed how the data could be improved. That led to doing all cleanup in
+dbt, on top of the untouched raw files, rather than editing the files.
+
+## 3. Took apart the two queries
+
+I re-ran each query one filter at a time and traced individual records through it.
+
+### Finance: 369
+
+| Filter | Kept |
+|---|---|
+| All appointment rows | 182,903 rows |
+| Loaded by the close (Oct 3, 12:00 UTC) | 168,648 rows |
+| Latest row per appointment | 85,513 appointments |
+| Initial assessment types (101, 102) | 11,460 |
+| Status `Occurred` | 6,673 |
+| Not deleted | 6,517 |
+| Started in September, by UTC | 370 |
+| Distinct clients | **369** |
+
+What I found:
+
+- **The UTC month shifts the edges.** One assessment on the evening of Aug 31 (New York time) is
+  counted, and 8 on the evening of Sept 30 are missed.
+- **The close snapshot misses late statuses.** After Oct 3, 16 September assessments went from empty to
+  `Occurred` and 5 from `No-Show` to `Occurred`, while 3 went from `Occurred` to `Cancelled`.
+- **Out-of-order rows hide 2 completed September assessments.**
+- **The 369 includes 2 internal or test accounts and 1 deleted client.**
+- **17 of the 369 weren't first-time clients.** They had a returning-client assessment (type 102) or an
+  earlier completed assessment.
+- **It counts accounts, not people.** 20 of the 369 have a duplicate EHR account.
+
+### Marketing: 234
+
+The query builds a list of linked CRM contacts and a list of each client's first completed visit, then
+joins them.
+
+| Filter | Kept |
+|---|---|
+| CRM rows, both exports combined by column name | 60,899 rows |
+| With an `ehr_client_id` (all from the full export) | 37,548 |
+| Not deleted | 37,514 contacts (37,499 clients) |
+| Latest row per appointment, no cut-off | 93,961 appointments |
+| Completed one-to-one visits, any type | 50,218 visits, 6,719 clients |
+| Contacts joined to a client with a completed visit | 5,797 contacts |
+| First completed visit in September, New York time | **234** contacts (229 clients) |
+
+What I found:
+
+- **The renamed column drops 5,572 links.** Every link in the incremental export is lost, including
+  2,935 contacts linked only there.
+- **Of the 359 clients whose first completed one-to-one visit was in September, 229 are counted.** 107
+  are missed because their link is only in the incremental export, and 23 have no CRM contact.
+- **Deleted appointments count as visits.** 7 counted clients' first visit was deleted.
+- **It counts contacts, not people.** 5 clients are counted twice.
+- **It counts any first visit, not just initial assessments**, and uses every row, including the 2,455
+  loaded after the extract.
+
+### Where the gap comes from
+
+The biggest single cause is the renamed CRM column, which keeps 107 September clients out of Marketing's
+number. The other bugs (the UTC month, deleted visits counted as visits, statuses hidden by out-of-order
+rows) are smaller, and some of the gap comes from definition choices, such as initial assessments versus
+any first visit. Build step 8 measures every cause, in order.
+
+## 4. Considered ways to solve it
+
+I listed thirteen options:
+
+- **Fix the queries:** patch both queries (A), or replace them with one shared query (B).
+- **Build a pipeline:** a dbt project (C), a Python pipeline (D), logic in a BI tool (E), or a monthly
+  spreadsheet (F).
+- **Add to a pipeline:** a metrics layer (G), point-in-time history (H), identity resolution (I), data
+  contracts (J), or a scheduled pipeline (K).
+- **Change what the fix is:** fix the problems at their source (L), or publish two clearly named numbers
+  with a bridge between them (M).
+
+I chose the dbt project (C), with the point-in-time setting (H), grouping accounts into people (I),
+contract-style column checks (J) and a bridge for each team's number (M) built in. Fixing the source
+systems (L) and scheduling (K) go on the next-steps list.
+
+## 5. Planned the build
+
+I split the build into eleven steps, each ending with a check (listed in
+[my_approach.md](my_approach.md#4-build-in-small-checked-steps)). I also listed what matters beyond the
+deliverables: proving the numbers before changing them, separating facts from assumptions and decisions,
+open questions for the business, privacy, reproducibility, and ownership after handover.
+
+The work happens on the `dbt-project` branch, with one commit per finished step.
+
+## 6. Build step 1: set up the project (done)
+
+**What I did**
+
+- Created the `dbt-project` branch from `main`.
+- Created a Python 3.12 virtual environment in `.venv`.
+- Pinned versions in `requirements.txt`:
+
+  | Package | Version | Why |
+  |---|---|---|
+  | dbt-core | 1.12.8 | Newest dbt Core release |
+  | dbt-duckdb | 1.12.0 | Newest DuckDB adapter for dbt |
+  | duckdb | 1.5.6 | Latest patch of the 1.5 line used for the profiling; 2.0 is a new major version |
+  | duckdb-cli | 1.5.6 | DuckDB's command-line tool, to run `queries/*.sql` as the brief describes |
+
+- Added the project configuration:
+  - `dbt_project.yml`: staging and intermediate models build as views, marts and reports as tables,
+    and dbt's anonymous usage tracking is off.
+  - `profiles.yml`: connects to a local DuckDB file, `one_trusted_number.duckdb`. It sits in the repo
+    so the project runs from a fresh clone.
+  - `packages.yml` and `package-lock.yml`: dbt_utils, locked at 1.4.2.
+  - `.gitignore`: keeps the virtual environment, dbt's output folders, logs and the DuckDB file out of
+    git.
+- Defined four project variables:
+
+  | Variable | Value | Meaning |
+  |---|---|---|
+  | `extract_at` | 2026-11-01 06:00 UTC | When the extracts were taken, inferred from records stamped at exactly that moment |
+  | `as_of` | same as `extract_at` | The moment the models reflect; set it to Finance's close to see the data as it stood then |
+  | `report_tz` | America/New_York | Reporting timezone, per the glossary |
+  | `report_month` | 2026-09-01 | The month being reconciled |
+
+- Created the folders: `models/staging`, `models/intermediate`, `models/marts`, `models/reports`,
+  `macros`, `seeds`, `tests` and `analyses`.
+
+**Commands** (PowerShell, from the repo folder)
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+dbt --version   # should show Core 1.12.8 and the duckdb plugin 1.12.0
+dbt deps
+dbt debug
+```
+
+On macOS or Linux, create and activate the environment with `python3.12 -m venv .venv` and
+`source .venv/bin/activate`.
+
+**Checks**
+
+- `dbt debug`: all checks passed, using the repo's `profiles.yml`, and the connection to DuckDB works.
+- `dbt deps`: installed dbt_utils 1.4.2.
+- `dbt parse`: passes. Its one warning, that the layer settings don't apply to any models yet, is
+  expected until step 4 adds models.
+- The DuckDB command-line tool runs SQL files with `duckdb -f file.sql`. That form also works in
+  PowerShell, which doesn't support the brief's `duckdb < file.sql`.
+- The data files, both queries and the README are unchanged.
