@@ -37,16 +37,40 @@
    otherwise be created and fail only when queried). It must carry its UTC offset, so it can't be read
    in the session's timezone: 2026-10-03 12:00:00+00, 2026-10-03T08:00:00-04:00 or 2026-10-03T12:00:00Z. #}
 {% macro as_of() -%}
+    {%- set value = as_of_value() -%}
+    {%- if value -%}
+        cast('{{ value }}' as timestamptz)
+    {%- else -%}
+        cast('infinity' as timestamptz)
+    {%- endif -%}
+{%- endmacro %}
+
+{# The as_of variable, checked: the timestamp text, or '' when it isn't set. #}
+{% macro as_of_value() -%}
     {%- set value = var('as_of', '') | string | trim -%}
     {%- if value in ('', 'None') -%}
-        cast('infinity' as timestamptz)
-    {%- else -%}
-        {%- set pattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([+-][0-9]{2}(:?[0-9]{2})?|Z)$' -%}
-        {%- if not modules.re.match(pattern, value) -%}
-            {{ exceptions.raise_compiler_error(
-                "Invalid as_of '" ~ value ~ "'. Give a timestamp with its UTC offset, e.g. 2026-10-03 12:00:00+00."
-            ) }}
-        {%- endif -%}
-        cast('{{ value }}' as timestamptz)
+        {{ return('') }}
     {%- endif -%}
+    {%- set pattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?([+-][0-9]{2}(:?[0-9]{2})?|Z)$' -%}
+    {%- if not modules.re.match(pattern, value) -%}
+        {{ exceptions.raise_compiler_error(
+            "Invalid as_of '" ~ value ~ "'. Give a timestamp with its UTC offset, e.g. 2026-10-03 12:00:00+00."
+        ) }}
+    {%- endif -%}
+    {{ return(value) }}
+{%- endmacro %}
+
+{# as_of for display: the instant, or null when no cut-off is set. #}
+{% macro as_of_or_null() -%}
+    {%- if as_of_value() -%}
+        {{ as_of() }}
+    {%- else -%}
+        cast(null as timestamptz)
+    {%- endif -%}
+{%- endmacro %}
+
+{# "Now" for deciding whether an appointment is in the past: as_of, but never later than the extract,
+   because no status was recorded after the extract moment. #}
+{% macro status_known_at() -%}
+    least({{ as_of() }}, {{ extract_at() }})
 {%- endmacro %}

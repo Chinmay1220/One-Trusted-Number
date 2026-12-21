@@ -46,7 +46,8 @@ what it is, what each column means, size and format, a value-by-value check, and
 - 246 appointments have rows loaded out of order. For 244 of them the latest row shows an empty status,
   hiding the real one; 8 of those are completed visits. (Build step 5 found 3 more, where a status row
   loaded after the deletion: 249 in all.)
-- 3,030 past appointments were never given a status.
+- 3,030 past appointments were never given a status. (Build step 6 showed the real number is 2,786: the
+  other 244 have a status that out-of-order rows hid, which step 5 recovers.)
 - 590 appointments are deleted, and 476 of them are marked as completed. (Build step 5 showed that 3
   appointments that looked restored are deleted: 593 and 479.)
 - 220 statuses were corrected after the fact, so counts depend on when you look.
@@ -528,3 +529,120 @@ dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'   # the state at Finance's 
   give 369 and 234.
 - **Docs:** `dbt docs generate` succeeds, and every column of every new model and the seed is
   documented, in order.
+
+## 11. Build step 6: marts (done)
+
+**What the data showed first**
+
+- **The assessment type and the visit history don't always agree.** Of September's 394 counted
+  assessments, 374 are type 101 (first-time client) with no earlier completed visit. 7 are type 101
+  although the person had an earlier visit, 4 of them on another of their accounts. 2 are type 102
+  (returning client) with no earlier visit, and 11 are type 102 after an earlier visit. Across all
+  months the split is 6,541, 70, 67 and 149.
+- **Deleted accounts:** 294 accounts are deleted. 60 of them were deleted after Finance's close, 46 of
+  those at the bulk extract stamp. 242 completed visits took place after their account was deleted, none
+  of them assessments.
+- **Starts stamped in Dhaka time:** all 224 appointments with a Dhaka offset belong to clients whose
+  timezone is `Asia/Dhaka`. They all start between 8 am and 8 pm on a Dhaka clock, like 99.8% of
+  the other appointments on their local clock, but 185 of them fall outside those hours in New York
+  time. So the clock time looks right and only the offset is wrong. Reading the clock time as New York
+  time would move no initial assessment to another month (3 to another date), so I flag them instead of
+  changing the time.
+
+**What I built**
+
+Four marts in `models/marts/`, built as tables:
+
+| Model | Rows | What it does |
+|---|---|---|
+| `dim_clients` | 42,856 accounts, 42,248 people | One row per account: its person, its status as of `as_of`, its flags and CRM contacts, and whether it's left out of the metrics and why. Left out: 20 test accounts, 75 other internal accounts and 292 deleted accounts. |
+| `fct_appointments` | 93,961 | One row per appointment in its state as of `as_of`, with its type, its person, and its start and booking dates and months in New York time. Flags: completed (Occurred and not deleted), awaiting a status, out of order, status corrected, loaded after the extract, Dhaka offset. |
+| `fct_initial_assessments` | 12,243 | One row per initial assessment, in any status, with every flag a definition needs: an earlier completed visit, the person's first completed assessment, new client, account exclusions, pending match, CRM contact. The proposed rule is in `counts_toward_1ac`, `counts_toward_1ab` and `is_new_client`, with the reason whenever an assessment doesn't count. |
+| `first_appointments_monthly` | 43 months | One row per New York calendar month: 1AC, new-client 1AC and 1AB as distinct people, assessments still awaiting a status, what each exclusion removed, whether the month is complete, the `as_of` used and how recent the data is. |
+
+The marts carry ids only: no names, birth dates, emails or phones.
+
+The proposed rule, to be confirmed in step 7:
+
+- **1AC:** a completed initial assessment (Occurred, not deleted), on an account that isn't test,
+  internal or deleted, counted as distinct people in the month of the start, New York time.
+- **New-client 1AC:** of those, a type 101 assessment with no earlier completed visit of any type on any
+  of the person's accounts.
+- **1AB:** an initial assessment booked in the month, not deleted, on such an account, whatever its
+  status, counted as distinct people in the month of booking.
+
+I also added `analyses/check_first_appointments_from_scratch.sql`. It recomputes a month's 1AC,
+new-client 1AC and 1AB from the raw files with plain SQL, using none of the models or macros, so the
+marts can be checked against logic written separately. It takes the same `as_of`.
+
+**Tests**
+
+- `dim_clients`: one row per staging account. An account is left out exactly when it has a reason, and
+  status and reason values come from fixed lists.
+- `fct_appointments`: one row per current appointment. Completed means Occurred and not deleted, and
+  every appointment's account exists in `dim_clients`.
+- `fct_initial_assessments`: every initial assessment appears exactly once, and an assessment counts
+  exactly when it has no exclusion reason. One that counts toward 1AC also counts toward 1AB. The type
+  is 101 or 102, and reasons come from fixed lists.
+- `first_appointments_monthly`: one row per month, and new-client 1AC never exceeds 1AC.
+- Known problem, a warning: 589 assessments started before the extract but have no status (44 in
+  September). It fails the build if the number grows.
+
+**Problems found and fixed while building**
+
+- **The view at Finance's close used deletions that happened later.** With `as_of` at the close, the 60
+  accounts deleted after it were already left out. For example, assessment 900089583, completed in
+  September on account 98050370, didn't count, although that account was only deleted at the extract
+  stamp. `dim_clients` now applies `as_of` to archive and deletion dates, and so does the client-deleted
+  flag on CRM links. At the close, September becomes 376 for 1AC (was 375), 356 for new-client 1AC (was
+  355) and 589 for 1AB (was 588). The default view doesn't change.
+- **I checked person matching for the same problem.** For all 41,041 accounts that existed at the
+  close, matching with or without the accounts created later gives the same person, so matching keeps
+  using every account.
+- **November 2026 looked like a real month.** Rows loaded after the extract give it a 1AB of 48. The new
+  `is_month_complete` flag marks a month complete only if it ended before statuses stop being known
+  (`as_of`, never later than the extract): September and October are complete, November isn't.
+- **A warning limit came from a guess.** The first build failed because I set the awaiting-status limit
+  to 289 instead of the actual 589. Fixed.
+- **Two of my own checks were wrong, not the model.** A recount compared `status = 'Occurred'`, which is
+  null for an empty status and showed 821 false differences; a null-safe comparison shows 0. And
+  DuckDB's `arg_max` skips null values, so a latest-row check returned the latest non-empty status
+  instead of the latest row. I confirmed the two `arg_max` calls in the models only take values that
+  are never null, and that no appointment has two versions loaded at the same moment.
+- **Correction to the earlier analysis:** 2,786 appointments are awaiting a status, not 3,030. The other
+  244 have a status that out-of-order rows hid, which step 5 recovers. Section 2 is annotated.
+
+**Commands**
+
+```powershell
+dbt build
+dbt build --vars '{as_of: "2026-10-03 12:00:00+00"}'           # as Finance saw it at close
+dbt compile --select check_first_appointments_from_scratch      # then run the compiled file with duckdb
+```
+
+**Checks**
+
+- **September 2026, every row in the files:** 1AC 394, new-client 1AC 374, 1AB 587, and 43 assessments
+  on counted accounts still awaiting a status. Of the month's 716 assessments, 394 count, 300 weren't
+  completed, 18 are deleted appointments, 3 are on test accounts and 1 is on a deleted account.
+- **September 2026 at Finance's close:** 1AC 376, new-client 1AC 356, 1AB 589, with 63 awaiting a
+  status. Data loaded through Oct 3, 11:44 UTC.
+- **Independent recount:** the from-scratch analysis matches the monthly mart in every month, with 0
+  differences: 43 months by default and 42 at Finance's close.
+- **Flags recomputed separately:** earlier visit, first assessment, new client and both count flags
+  show 0 differences across all 12,243 assessments, and every person with a completed assessment has
+  exactly one first.
+- **Boundary records:** 900089266 (Aug 31, 10 pm New York) counts in August, and 900091027 (Sept 30,
+  8 pm New York, Oct 1 in UTC) in September.
+- **Point in time:** at the close, no account deleted after the close is treated as deleted.
+- **Machine independence:** the four marts are identical row for row under UTC, Los Angeles and Tokyo
+  sessions. In the Tokyo session a plain date cast puts 900091027's start on Oct 1, so the check would
+  catch a missed conversion.
+- **Tests can fail:** on a copy of the database I broke each new rule once (an excluded account without
+  a reason, a No-Show marked completed, a non-completed assessment counted, a completed one not counted
+  as booked, more new clients than 1AC, a missing assessment, an extra one). Each test failed; the
+  untouched copy passes.
+- **`dbt build`:** 122 pass, 14 warn (the 13 from earlier steps and the awaiting-status warning), 0
+  errors, both by default and at Finance's close (553 awaiting there). The baselines still give 369 and
+  234.
+- **Docs:** `dbt docs generate` succeeds, and every column of every mart is documented, in table order.

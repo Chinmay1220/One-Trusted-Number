@@ -1,0 +1,354 @@
+version: 2
+
+# Tests on known data problems warn, and fail the build only if the problem grows beyond today's
+# count (error_if). Every other test fails the build on the first bad row.
+
+models:
+  - name: dim_clients
+    description: >
+      One row per EHR client account: the person it belongs to, its status and flags, its CRM contacts,
+      and whether it is left out of the metrics, as of the as_of variable. An archive or deletion after
+      as_of isn't known yet, so it doesn't count. Ids only: names, birth dates, emails and phones stay
+      in staging.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_ehr__clients')
+      - dbt_utils.expression_is_true:
+          name: dim_clients_excluded_exactly_when_a_reason_is_given
+          description: An account is left out of the metrics exactly when it has an exclusion reason.
+          arguments:
+            expression: "is_excluded_from_metrics = (exclusion_reason is not null)"
+    columns:
+      - name: client_id
+        description: EHR client id.
+        data_tests:
+          - unique
+          - not_null
+      - name: person_id
+        description: The person the account belongs to - the lowest client id among their accounts.
+        data_tests:
+          - not_null
+      - name: person_account_count
+        description: How many accounts the person holds.
+      - name: is_primary_account
+        description: This account's id is the person_id (the person's earliest account).
+      - name: has_pending_match
+        description: The account is in a pair waiting for a match decision; until then it counts as its own person.
+      - name: timezone
+        description: Client's IANA timezone, if set.
+      - name: created_at
+        description: When the account was created.
+      - name: archived_at
+        description: When the client was archived (made inactive), if by as_of.
+      - name: deleted_at
+        description: Soft-delete time, if by as_of.
+      - name: account_status
+        description: >
+          As of as_of - deleted if deleted_at is set, otherwise archived if archived_at is set,
+          otherwise active.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['active', 'archived', 'deleted']
+      - name: is_internal_account
+        description: Email on the clinic's own domain, @clinic.internal (test accounts included).
+      - name: is_test_account
+        description: A test account ("Test Patient", ops-testing+N@clinic.internal).
+      - name: is_deleted
+        description: The account was soft-deleted by as_of.
+      - name: is_archived
+        description: The account was archived by as_of.
+      - name: is_archived_at_extract
+        description: The archive date was stamped in bulk at the extract moment, so it isn't a real archive date.
+      - name: is_created_after_extract
+        description: Created after the extract moment, which shouldn't be possible.
+      - name: is_timezone_missing
+        description: No timezone set.
+      - name: is_timezone_outside_north_america
+        description: Timezone set outside North America (in this data, only Asia/Dhaka).
+      - name: crm_contact_count
+        description: Current CRM contacts linked to this account, deleted contacts aside.
+        data_tests:
+          - not_null
+      - name: first_crm_contact_created_at
+        description: When the earliest of those contacts was created in the CRM.
+      - name: person_has_crm_contact
+        description: Any of the person's accounts has a live CRM contact.
+      - name: exclusion_reason
+        description: >
+          Why the account is left out of every metric - test account, internal account or deleted
+          account (the first that applies) - or null when it counts.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['test account', 'internal account', 'deleted account']
+      - name: is_excluded_from_metrics
+        description: The account is internal (test accounts included) or deleted.
+
+  - name: fct_appointments
+    description: >
+      One row per appointment, in its state as of the as_of variable, with its type, its person and the
+      flags other metrics need. Built on int_appointments__current, so late-arriving rows never hide a
+      status or undo a deletion.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_appointments__current')
+      - dbt_utils.expression_is_true:
+          name: fct_appointments_completed_means_occurred_and_not_deleted
+          description: A completed appointment is exactly one with status Occurred that isn't deleted.
+          arguments:
+            expression: "is_completed = (status is not distinct from 'Occurred' and not is_deleted)"
+    columns:
+      - name: appointment_id
+        description: Appointment id.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: EHR client id. Group sessions have one row per attendee.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_clients')
+                field: client_id
+      - name: person_id
+        description: The person behind the client account.
+        data_tests:
+          - not_null
+      - name: appointment_type_id
+        description: Appointment type.
+        data_tests:
+          - not_null
+      - name: appointment_type_name
+        description: Type name.
+      - name: cpt_category
+        description: The type's grouping label (not an actual CPT code).
+      - name: is_billable
+        description: A type Finance treats as billable.
+      - name: is_group
+        description: Group session.
+      - name: is_initial_assessment
+        description: An initial assessment (type 101 or 102).
+      - name: is_returning_client_assessment
+        description: Type 102, the initial assessment for a returning client.
+      - name: start_at
+        description: Scheduled start, as an exact instant.
+      - name: start_report_date
+        description: Date of the scheduled start, in the reporting timezone.
+      - name: start_report_month
+        description: First day of the month of the scheduled start, in the reporting timezone.
+      - name: booked_at
+        description: When the appointment was booked.
+      - name: booked_report_date
+        description: Date of booking, in the reporting timezone.
+      - name: booked_report_month
+        description: First day of the month of booking, in the reporting timezone.
+      - name: status
+        description: Current status; null while not yet set.
+      - name: status_changed_at
+        description: When the current status was set.
+      - name: deleted_at
+        description: Soft-delete time.
+      - name: is_deleted
+        description: The appointment is soft-deleted.
+      - name: is_completed
+        description: The visit happened - status Occurred, and not deleted.
+      - name: is_awaiting_status
+        description: >
+          Started before statuses stop being known (as_of, but never later than the extract moment)
+          and still has no status, so its outcome is unknown.
+      - name: is_out_of_order
+        description: >
+          The most recently loaded version arrived late, so taking the latest row would show the wrong
+          state.
+      - name: is_status_corrected
+        description: More than one status was recorded, e.g. No-Show corrected to Occurred.
+      - name: version_count
+        description: Versions loaded by as_of, late arrivals included.
+      - name: is_loaded_after_extract
+        description: The current version was loaded after the extract moment.
+      - name: is_start_offset_outside_us
+        description: The start was recorded with a UTC offset outside every US timezone (Dhaka time).
+
+  - name: fct_initial_assessments
+    description: >
+      One row per initial assessment (types 101 and 102), in any status, as of the as_of variable, with
+      every flag a definition of "first appointments" needs. The proposed definition is in
+      counts_toward_1ac, counts_toward_1ab and is_new_client; the other flags let each open choice be
+      tried as a filter.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: fct_initial_assessments_counted_exactly_when_no_reason
+          description: An assessment counts toward 1AC or 1AB exactly when no exclusion reason applies.
+          arguments:
+            expression: >
+              counts_toward_1ac = (excluded_from_1ac_reason is null)
+              and counts_toward_1ab = (excluded_from_1ab_reason is null)
+      - dbt_utils.expression_is_true:
+          name: fct_initial_assessments_completed_counts_as_booked
+          description: An assessment that counts toward 1AC also counts toward 1AB.
+          arguments:
+            expression: "not counts_toward_1ac or counts_toward_1ab"
+      - dbt_utils.expression_is_true:
+          name: fct_initial_assessments_known_issue_awaiting_status
+          description: >
+            Known problem, 589 assessments (44 in September). They started before the extract but
+            never got a status, so whether they happened is unknown.
+          arguments:
+            expression: "not is_awaiting_status"
+          config:
+            warn_if: ">0"
+            error_if: ">589"
+    columns:
+      - name: appointment_id
+        description: Appointment id.
+        data_tests:
+          - unique
+          - not_null
+      - name: client_id
+        description: EHR client id.
+        data_tests:
+          - not_null
+      - name: person_id
+        description: The person behind the client account.
+        data_tests:
+          - not_null
+      - name: appointment_type_id
+        description: 101 (first-time client) or 102 (returning client).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['101', '102']
+      - name: is_returning_client_assessment
+        description: Type 102, the initial assessment for a returning client.
+      - name: start_at
+        description: Scheduled start, as an exact instant.
+      - name: start_report_date
+        description: Date of the scheduled start, in the reporting timezone.
+      - name: start_report_month
+        description: First day of the month of the scheduled start, in the reporting timezone (1AC month).
+      - name: booked_at
+        description: When the assessment was booked.
+      - name: booked_report_date
+        description: Date of booking, in the reporting timezone.
+      - name: booked_report_month
+        description: First day of the month of booking, in the reporting timezone (1AB month).
+      - name: status
+        description: Current status; null while not yet set.
+      - name: status_changed_at
+        description: When the current status was set.
+      - name: is_deleted
+        description: The assessment is soft-deleted.
+      - name: is_completed
+        description: The assessment happened - status Occurred, and not deleted.
+      - name: is_awaiting_status
+        description: Started before statuses stop being known, and still has no status.
+      - name: is_out_of_order
+        description: Taking the latest row would show the wrong state (a late-arriving row).
+      - name: is_status_corrected
+        description: More than one status was recorded, e.g. No-Show corrected to Occurred.
+      - name: is_loaded_after_extract
+        description: The current version was loaded after the extract moment.
+      - name: is_start_offset_outside_us
+        description: The start was recorded with a UTC offset outside every US timezone (Dhaka time).
+      - name: is_test_account
+        description: The client account is a test account.
+      - name: is_internal_account
+        description: The client account is internal (@clinic.internal), test accounts included.
+      - name: is_client_deleted
+        description: The client account was soft-deleted by as_of.
+      - name: client_exclusion_reason
+        description: Why the client account is left out of the metrics, or null.
+      - name: person_account_count
+        description: How many accounts the person holds.
+      - name: has_pending_match
+        description: The account is in a pair waiting for a match decision.
+      - name: person_has_crm_contact
+        description: Any of the person's accounts has a live CRM contact.
+      - name: has_earlier_completed_visit
+        description: >
+          The person had a completed visit of any type, on any of their accounts, that started before
+          this assessment.
+      - name: is_first_completed_assessment
+        description: The person's earliest completed initial assessment, on any of their accounts.
+        data_tests:
+          - not_null
+      - name: is_new_client
+        description: >
+          Type 101, and the person had no completed visit of any type before it. A type 102, or a 101
+          after an earlier visit, isn't a new client's assessment.
+      - name: excluded_from_1ac_reason
+        description: >
+          Why the assessment doesn't count toward 1AC, the first that applies: not completed, test
+          account, internal account, deleted account, appointment deleted. Null when it counts.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['not completed', 'test account', 'internal account', 'deleted account', 'appointment deleted']
+      - name: counts_toward_1ac
+        description: >
+          Proposed 1AC rule: completed (Occurred, not deleted), on an account that isn't test, internal
+          or deleted. Counted in the month of the start.
+      - name: excluded_from_1ab_reason
+        description: >
+          Why the assessment doesn't count toward 1AB, the first that applies: test account, internal
+          account, deleted account, appointment deleted. Null when it counts.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['test account', 'internal account', 'deleted account', 'appointment deleted']
+      - name: counts_toward_1ab
+        description: >
+          Proposed 1AB rule: not deleted, on an account that isn't test, internal or deleted, whatever
+          its status. Counted in the month of booking.
+
+  - name: first_appointments_monthly
+    description: >
+      One row per calendar month in the reporting timezone (America/New_York): the first-appointment
+      numbers as of the as_of variable. Headline counts are distinct people under the proposed
+      definition in fct_initial_assessments; exclusion counts are completed assessments.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: first_appointments_monthly_new_clients_within_completed
+          description: New-client first appointments are a subset of 1AC.
+          arguments:
+            expression: "new_client_first_appointments <= first_appointments_completed"
+    columns:
+      - name: month
+        description: First day of the calendar month, in the reporting timezone.
+        data_tests:
+          - unique
+          - not_null
+      - name: first_appointments_completed
+        description: >
+          1AC: distinct people with an initial assessment that counts toward 1AC and started in the
+          month.
+      - name: new_client_first_appointments
+        description: Distinct people whose counted assessment in the month was a new client's.
+      - name: first_appointments_booked
+        description: >
+          1AB: distinct people with an initial assessment that counts toward 1AB and was booked in the
+          month.
+      - name: assessments_awaiting_status
+        description: >
+          Assessments in the month on counted accounts that started but have no status yet - how much
+          1AC could still change.
+      - name: excluded_test_or_internal_assessments
+        description: Completed assessments in the month left out because the account is test or internal.
+      - name: excluded_deleted_account_assessments
+        description: Completed assessments in the month left out because the account is deleted.
+      - name: excluded_deleted_appointment_assessments
+        description: Completed assessments in the month left out because the appointment is deleted.
+      - name: is_month_complete
+        description: >
+          The month had ended (in the reporting timezone) before statuses stop being known - as_of, but
+          never later than the extract moment. Numbers for an incomplete month are partial; November
+          2026's come only from rows loaded after the extract.
+      - name: as_of
+        description: The cut-off the numbers reflect; null when none was set (every row in the files).
+      - name: data_loaded_through
+        description: The latest load time included.

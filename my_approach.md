@@ -87,7 +87,7 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 | 3. Reproduce 369 and 234 | Rebuild both original queries in dbt, unchanged, before changing any logic | Done |
 | 4. Staging models | One model per file: clean, cast and flag problems, drop nothing | Done |
 | 5. Intermediate models | Rebuild each appointment's current state, combine the CRM exports, group duplicate accounts | Done |
-| 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | To do |
+| 6. Marts | One row per initial assessment with every flag a definition needs, plus a monthly table | Done |
 | 7. Choose the definition | Show the September number under each open choice, then decide | To do |
 | 8. Reconciliation | A bridge from 369, and one from 234, to the new number, one change per row | To do |
 | 9. Validation | Tests proven able to fail, edge cases, every month checked, a data-quality report | To do |
@@ -109,8 +109,12 @@ own and recorded in [steps.md](steps.md).
   fitting the assumption behind it, instead of silently giving a wrong answer.
 - **Results don't depend on the machine.** The database session runs in UTC, and every New York date
   is converted explicitly, so the numbers are the same wherever the project runs.
+- **A point-in-time view uses only what was known then.** With `as_of` set, rows loaded later are left
+  out, and an account archived or deleted later is still active. An independent recount from the raw
+  files confirms the numbers both at Finance's close and with every row.
 - **Keep facts, assumptions and decisions apart.** Each assumption and decision is written down with
   where it lives in the code and how to reverse it.
 - **Numbers come from the model.** The reconciliation, the note to the finance lead and the README
   quote model output, never hand-typed figures.
-- **Treat it as patient data.** The data is synthetic, but examples use IDs, never names.
+- **Treat it as patient data.** The data is synthetic, but examples use IDs, never names, and the marts
+  carry ids only.

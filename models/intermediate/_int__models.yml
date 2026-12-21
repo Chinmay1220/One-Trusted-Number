@@ -315,7 +315,7 @@ models:
       - name: is_client_found
         description: The linked EHR client exists.
       - name: is_client_deleted
-        description: The linked EHR client exists and is soft-deleted.
+        description: The linked EHR client exists and was soft-deleted by as_of.
       - name: is_name_mismatch
         description: >
           The contact's first or last name differs from the client's, so the link probably points to

@@ -27,7 +27,8 @@ select
     p.person_id,
     ct.is_deleted as is_contact_deleted,
     cl.client_id is not null as is_client_found,
-    coalesce(cl.is_deleted, false) as is_client_deleted,
+    -- Deleted by as_of: a deletion that happened later isn't known yet.
+    coalesce(cl.deleted_at <= {{ as_of() }}, false) as is_client_deleted,
     -- The contact's name differs from the client's: probably linked to the wrong person.
     coalesce(
         lower(ct.first_name) <> lower(cl.first_name) or lower(ct.last_name) <> lower(cl.last_name),
