@@ -28,8 +28,9 @@ The brief is kept, unchanged, at the end of this page.
 | What I'd do next | [What I'd do next](#what-id-do-next) |
 | How the feeds would load incrementally | [Loading the feeds incrementally in production](#loading-the-feeds-incrementally-in-production) |
 
-[my_approach.md](my_approach.md) explains how I tackled the problem, and [steps.md](steps.md) records
-each step and how it was checked.
+[my_approach.md](my_approach.md) explains how I tackled the problem,
+[my_approach_in_plain_english.md](my_approach_in_plain_english.md) tells the same story in plain
+English, and [steps.md](steps.md) records each step and how it was checked.
 
 ## Run it
 

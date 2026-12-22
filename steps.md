@@ -1255,3 +1255,11 @@ Rechecking the numbers while writing them down corrected three claims from my an
 
 Every number in these answers was checked against the models. Only my_approach.md, one sentence of
 docs/definition.md and this file changed; no model or test changed.
+
+**Plain-English version**
+
+[my_approach_in_plain_english.md](my_approach_in_plain_english.md) now tells the whole story in plain
+English: where it started, the three causes of the gap, how the project was built and checked, the
+other approaches, why dbt, what it costs, and the numbers worth quoting exactly. The README and
+my_approach.md link to it. Every number in it was checked against the models; no model or test
+changed.
