@@ -216,9 +216,10 @@ by 15 for July, 27 for August and 18 for September. By the next close it has set
 moved by 2 at most. Week by week, September went 376 (Oct 3), 386 (Oct 10), 390 (Oct 17), 393 (Oct 24),
 395 (Oct 31) and 394 (Nov 3).
 
-Freezing the number at close would undercount every month by 4–8%. Updating it forever would leave no
-fixed number. So I'd publish each month at close as preliminary, with the assessments still awaiting a
-status beside it, and make it final at the next close.
+Over the past year, each month's number rose 3–8% after its close, so freezing it at close would
+undercount every month. Updating it forever would leave no fixed number. So I'd publish each month at
+close as preliminary, with the assessments still awaiting a status beside it, and make it final at the
+next close.
 
 - **Where it lives:** the `as_of` variable. `dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"`
   reproduces Finance's close, and `'2026-11-03 12:00:00+00'` gives September's final figure.

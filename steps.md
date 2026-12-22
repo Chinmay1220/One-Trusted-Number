@@ -1211,3 +1211,47 @@ data and wrote down what the docs didn't already say.
   in the README matches the model.
 - Every number added to the docs was computed again from the models or the raw files for this section.
 - All 31 relative links resolve, including the new one to choice 7 in docs/definition.md.
+
+**Later questions**
+
+I then walked through the finished project question by question. The answers are written down in
+[my_approach.md](my_approach.md): the other approaches and their trade-offs in section 3, and everything
+else in [section 6](my_approach.md#6-explaining-the-solution).
+
+| Question | Where in my_approach.md |
+|---|---|
+| How do I explain the approach from the start, in plain English? | 6.1 |
+| What other approaches were there, and what does mine cost? | Section 3 |
+| Why do 369 and 234 keep coming up, and what is a baseline model? | 6.3, 6.4 |
+| What happens if we only correct Marketing's query? | 6.5 |
+| What does dbt do here? | 6.6 |
+| How is the project laid out, and what does the database hold? | 6.7, 6.8 |
+| Which decisions did I make, and why? | 6.9 |
+| How will Finance and Marketing get the numbers? | 6.10 |
+| What happens at the next load, or when a file gains a column? | 6.11 |
+| Why keep many rows per appointment instead of one? | 6.12 |
+| Does EHR data need permissions, and what should Marketing see? | 6.13 |
+
+Two findings from these questions aren't fixed yet:
+
+- dbt saves the failing rows of every test, and 5 of those saved tables hold 2,421 rows with names,
+  birth dates, emails or phones.
+- Appointments staging removes exact copies by comparing every column, so a new column that differs
+  between copies would keep them, and the uniqueness test would stop the build.
+
+Rechecking the numbers while writing them down corrected three claims from my answers:
+
+- **The rise after close.** "Months rose 4–8% after their close" is true only for July to September
+  2026. Over the past year the rise was 3–8% (December 2025 rose 3.1%), as the note to the finance
+  lead says. One sentence in docs/definition.md said "every month by 4–8%" and now says 3–8% over the
+  past year.
+- **Accounts with no CRM contact.** Not all 2,429 real accounts with no CRM contact had a visit: 458
+  had a completed one. The reason not to require a contact is the 21 people with a completed September
+  assessment who would be left out (394 becomes 373).
+- **Out-of-order rows.** Of the 247 appointments whose last row to arrive is older news, 244 have a late
+  booking row hiding a status: 161 Cancelled, 53 Re-Scheduled, 21 Late Cancellation, 8 Occurred and 1
+  No-Show. The other 3 would have their deletion undone. Only 8 are completed visits turned back into
+  bookings.
+
+Every number in these answers was checked against the models. Only my_approach.md, one sentence of
+docs/definition.md and this file changed; no model or test changed.
