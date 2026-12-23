@@ -1464,3 +1464,40 @@ author. I'll write the README's "How I used AI tools" section myself, so it's le
 - Every commit is mine alone, with no other credit.
 
 Only steps.md and my_approach.md changed here.
+
+## 22. The README: incremental loading and how I used AI tools (done)
+
+Asked for: the brief's fifth deliverable, a README covering how to run the project and the decisions,
+"including how you used AI tools", shown as a draft first. The brief also wants the incremental-loading
+explanation in the README itself, and the new repo's README only linked to `docs/production.md`.
+
+**What changed in the new repo's README** (commit `d0c7691`):
+
+- A new section, "Loading the feeds incrementally in production", after the decisions. It goes feed by
+  feed:
+  - appointments load incrementally: rows by `_loaded_at` with a short lookback, a row hash as the
+    `unique_key`, the history rebuilt with `delete+insert` on `appointment_id`, and the current state
+    merged on `appointment_id`
+  - CRM contacts are mapped to one set of columns in staging and merged on `id`
+  - clients and appointment types use the snapshots already built
+  - people and the monthly numbers still rebuild in full
+  - it also covers `on_schema_change='fail'`, `--full-refresh`, the scheduled build and freshness
+    checks
+  - `docs/production.md` stays as the longer version
+- "How I used AI tools", filled in: the plan and the design of the dbt models are mine, I brainstormed
+  ideas with Claude, and I asked it to write the code. It also says how I checked its work and that the
+  data is synthetic.
+- The deliverables table points the production row at the new section.
+
+**Checks**
+
+- `dbt build`: 219 pass, 15 warnings, 0 errors, the same as before, and September is still 394 (374
+  new, 20 returning). The write-ups test passes.
+- Every link and the new anchor resolve, and the new text has no AI-sounding words or em dashes.
+- dbt-duckdb 1.12 supports `delete+insert` and `merge` with DuckDB 1.5.6 (`merge` needs 1.4 or later).
+- The commit is mine alone, pushed and merged into `main`.
+
+Section 21's line about leaving the AI section empty is out of date now. presentation_notes.md still
+describes this repo, where the AI-tools gap is still open.
+
+Only steps.md and my_approach.md changed here.
