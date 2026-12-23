@@ -10,7 +10,9 @@ that came up when I walked through the finished project, with my answers, and
 [my_approach_in_plain_english.md](my_approach_in_plain_english.md) tells the whole story in plain
 English. [presentation_notes.md](presentation_notes.md) has the answers from the final review, the
 results of a full re-check, notes for presenting, and ways to improve the project beyond the
-deliverables.
+deliverables. The structured copy of the project is in
+[One-Trusted-Number-Solution](https://github.com/Chinmay1220/One-Trusted-Number-Solution), and
+[steps.md](steps.md) section 21 says what changed in it.
 
 ## 1. Understand the data before modelling it
 

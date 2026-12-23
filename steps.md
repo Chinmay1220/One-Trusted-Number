@@ -1401,3 +1401,66 @@ business. Nothing in it is built yet.
 
 Only presentation_notes.md, my_approach.md and this file changed; no model, test or other document
 changed.
+
+## 21. A structured copy in a new repo (done)
+
+Asked for: the whole project in a new repo,
+[One-Trusted-Number-Solution](https://github.com/Chinmay1220/One-Trusted-Number-Solution), laid out so
+everything has one clear place, written in my own voice, built up step by step, with me as the only
+author. I'll write the README's "How I used AI tools" section myself, so it's left empty.
+
+**Layout**
+
+- The dbt project stays at the top level, where dbt expects it.
+- `data/` and `queries/` hold the brief's files byte for byte: the same git blobs as the brief's commit.
+- Every write-up is in `docs/`: the brief word for word (`brief.md`), the definition, the
+  reconciliation, the note to the finance lead, next steps, how it's built, the data issues and
+  production loading.
+- The README goes: a description with the answer, getting started (Windows and macOS/Linux commands),
+  the results, what's in the repo, decisions and assumptions, the project structure, and "How I used AI
+  tools" last.
+- These notes (my_approach.md, my_approach_in_plain_english.md, steps.md and presentation_notes.md)
+  stay in this repo only.
+
+**Commits in the new repo**, each one checked with `dbt build` before it went in:
+
+1. `4f67c4b` Setup, the raw files, the two queries and the brief: nothing to build yet; the queries
+   give 369 and 234.
+2. `bc143ef` Staging: 37 pass, 8 warnings, 0 errors.
+3. `266a154` Intermediate and the seed: 86 pass, 13 warnings, 0 errors.
+4. `2dbebd2` Marts: 124 pass, 14 warnings, 0 errors; September 394 (374 new, 20 returning).
+5. `4114189` Reports and the recount: 205 pass, 15 warnings, 0 errors; both bridges end at 394, and the
+   recount from the raw files agrees.
+6. `1368a91` Snapshots: 218 pass, 15 warnings, 0 errors; a second build added no versions.
+7. `4f7479e` The README and the docs.
+8. `bc01859` The write-ups test and the break script: 219 pass, 15 warnings, 0 errors, the same as here;
+   82 of 82 breaks caught, and all 71 custom tests can fail.
+
+**Changes beyond the layout**
+
+- Separate setup commands for Windows and for macOS/Linux, with notes for Ubuntu/Debian and for older
+  Mac Pythons.
+- The brief kept word for word in `docs/brief.md`, with all five deliverables.
+- 394 is called the latest number, final at the Nov 3 close, in the note and in definition.md. The
+  note's last row is now "Trusted number, latest".
+- The note spells out the 18 after the close: 19 more people's visits documented, less 1 deleted
+  account.
+- The comment in int_appointments__history.sql now says a late booking row hides the status in 244
+  appointments; 246 have one, but in 2 another row loads after it (rechecked).
+- The reconciliation's "16" now says it takes Oct 1 in UTC; from midnight in New York it's 15
+  (rechecked, and Finance's query without its cut-off still gives 387).
+- definition.md says "the brief" where it used to say "the README".
+- The write-ups test reads the data-issues table from `docs/data_issues.md`. A stale number there makes
+  it fail (tried).
+
+**Checks**
+
+- No model logic changed, so every number is the same as here.
+- Every link resolves, and the new text has no AI-sounding words or em dashes.
+- A fresh clone from GitHub, set up by following its README: on Windows with Python 3.14, and in an
+  Ubuntu 24.04 container with Python 3.12. Both gave 219 pass, 15 warnings, 0 errors, September 394
+  (374 new, 20 returning), and 369 and 234 from the original queries. In the container, `python` didn't
+  exist and `python3 -m venv` failed until `python3-venv` was installed, just as the README warns.
+- Every commit is mine alone, with no other credit.
+
+Only steps.md and my_approach.md changed here.
