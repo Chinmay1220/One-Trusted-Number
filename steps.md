@@ -1263,3 +1263,45 @@ English: where it started, the three causes of the gap, how the project was buil
 other approaches, why dbt, what it costs, and the numbers worth quoting exactly. The README and
 my_approach.md link to it. Every number in it was checked against the models; no model or test
 changed.
+
+## 18. Final review and full check (done)
+
+I answered a last round of questions and checked the whole project again from scratch. The answers,
+the results and notes for presenting are in [presentation_notes.md](presentation_notes.md).
+
+**Questions answered**
+
+- Is the project built only for this problem? (section 1)
+- What happens when more files arrive: extra columns, other names, other formats, and should old files
+  be kept? (section 2)
+- Is it automated? (section 3)
+- How are empty values read, and what do the checks cover? (section 4)
+- Does it run on Mac and Linux? (section 5)
+- How should it be shown on GitHub? (section 7)
+- What does the brief ask for, and what are the interviewers likely to look for? (section 8)
+
+**Checks**
+
+- A fresh clone from GitHub, run by following the README, on Windows with Python 3.14 and in a Linux
+  container with Python 3.12: 206 pass, 15 warnings, 0 errors, and 394 (374 new, 20 returning). Built
+  at Finance's close: 376.
+- The test-break script caught 71 of 71 breaks in both.
+- On throwaway copies: an extra column in every file changed nothing; an extra column that differs on
+  every appointment row stops the build; a renamed column stops the build; the types file read as JSON
+  gave the same result.
+- The data files and the two queries are unchanged since they were delivered.
+- Every number added to the notes was checked against the models or the raw files.
+
+**Found, not fixed yet**
+
+- The brief's fifth deliverable asks the README to say how AI tools were used. The README doesn't yet,
+  and that line was removed from the README's copy of the brief.
+- The note to the finance lead and docs/definition.md call 394 final, but September becomes final only
+  at the Nov 3 close.
+- First and last names have no not-null tests, though person matching uses them.
+- The README's first command needs a Mac/Linux version, `python3 -m venv .venv`.
+- The small wording points listed in section 6 of the notes.
+- The two findings from section 17 are still open.
+
+Only presentation_notes.md, my_approach.md and this file changed; no model, test or other document
+changed.

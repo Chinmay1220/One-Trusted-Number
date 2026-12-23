@@ -8,7 +8,8 @@ This page explains how I'm tackling the problem, step by step. [steps.md](steps.
 done so far and what each step produced. [Section 6](#6-explaining-the-solution) collects the questions
 that came up when I walked through the finished project, with my answers, and
 [my_approach_in_plain_english.md](my_approach_in_plain_english.md) tells the whole story in plain
-English.
+English. [presentation_notes.md](presentation_notes.md) has the answers from the final review, the
+results of a full re-check, and notes for presenting.
 
 ## 1. Understand the data before modelling it
 
