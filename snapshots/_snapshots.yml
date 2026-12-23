@@ -1,0 +1,111 @@
+version: 2
+
+snapshots:
+  - name: snp_ehr_clients
+    description: >
+      History of every EHR client account: one version per account for each change between deliveries
+      of the clients file, which is a full copy each time. Built from the raw file, every column
+      compared. A version is dated by the extract moment of the delivery it first appeared in, so the
+      same deliveries always give the same history. An account dropped from a later delivery gets a
+      final version marked deleted. Holds personal data: same access limits as the raw file.
+    columns:
+      - name: id
+        description: EHR client id.
+        data_tests:
+          - unique:
+              name: snp_ehr_clients_one_current_version_per_account
+              config:
+                where: "dbt_valid_to is null"
+      - name: dbt_scd_id
+        description: Id of the version.
+        data_tests:
+          - unique
+      - name: dbt_valid_from
+        description: Extract moment of the delivery the version first appeared in.
+      - name: dbt_valid_to
+        description: Extract moment of the delivery that replaced it; empty for the current version.
+      - name: dbt_updated_at
+        description: Same as dbt_valid_from.
+      - name: dbt_is_deleted
+        description: "'True' for the version that records an account dropped from a delivery, else 'False'."
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: snp_ehr_clients_versions_end_after_they_start
+          description: >
+            A version ends after it starts. A version that ends when it starts means a changed delivery
+            was recorded under an old extract_at.
+          arguments:
+            expression: "dbt_valid_to > dbt_valid_from"
+          config:
+            where: "dbt_valid_to is not null"
+            # The failing rows would hold personal data, so they aren't kept.
+            store_failures: false
+
+  - name: snp_ehr_appointment_types
+    description: >
+      History of the appointment-types lookup: one version per type for each change between
+      deliveries. Built from the raw file, every column compared, dated by the delivery's extract
+      moment. A type dropped from a later delivery gets a final version marked deleted.
+    columns:
+      - name: id
+        description: Appointment type id.
+        data_tests:
+          - unique:
+              name: snp_ehr_appointment_types_one_current_version_per_type
+              config:
+                where: "dbt_valid_to is null"
+      - name: dbt_scd_id
+        description: Id of the version.
+        data_tests:
+          - unique
+      - name: dbt_valid_from
+        description: Extract moment of the delivery the version first appeared in.
+      - name: dbt_valid_to
+        description: Extract moment of the delivery that replaced it; empty for the current version.
+      - name: dbt_updated_at
+        description: Same as dbt_valid_from.
+      - name: dbt_is_deleted
+        description: "'True' for the version that records a type dropped from a delivery, else 'False'."
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: snp_ehr_appointment_types_versions_end_after_they_start
+          description: A version ends after it starts.
+          arguments:
+            expression: "dbt_valid_to > dbt_valid_from"
+          config:
+            where: "dbt_valid_to is not null"
+
+  - name: snp_first_appointments_monthly
+    description: >
+      The monthly numbers as each build recorded them: a month gets a new version whenever its counts
+      or is_month_complete change, dated by the build that recorded it. Keeps the preliminary and
+      final numbers of every month as they were reported, even after the definition changes. A build
+      with as_of records nothing. It can't be rebuilt from the files, so it needs a backup.
+    columns:
+      - name: month
+        description: First day of the month.
+        data_tests:
+          - unique:
+              name: snp_first_appointments_monthly_one_current_version_per_month
+              config:
+                where: "dbt_valid_to is null"
+      - name: recorded_at
+        description: When the build that recorded this version ran.
+      - name: dbt_scd_id
+        description: Id of the version.
+        data_tests:
+          - unique
+      - name: dbt_valid_from
+        description: When the build that recorded this version ran (recorded_at).
+      - name: dbt_valid_to
+        description: When a later build recorded different numbers; empty for the current version.
+      - name: dbt_updated_at
+        description: Same as dbt_valid_from.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: snp_first_appointments_monthly_versions_end_after_they_start
+          description: A version ends after it starts.
+          arguments:
+            expression: "dbt_valid_to > dbt_valid_from"
+          config:
+            where: "dbt_valid_to is not null"

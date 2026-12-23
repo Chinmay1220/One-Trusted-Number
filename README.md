@@ -21,12 +21,12 @@ The brief is kept, unchanged, at the end of this page.
 
 | Deliverable | Where |
 |---|---|
-| dbt staging and mart models, with tests | [models/](models/), [tests/](tests/), [macros/](macros/) and [seeds/](seeds/), described under [How it's built](#how-its-built) |
+| dbt staging and mart models, with tests | [models/](models/), [tests/](tests/), [macros/](macros/), [seeds/](seeds/) and [snapshots/](snapshots/), described under [How it's built](#how-its-built) |
 | Reconciliation of the two numbers | [docs/reconciliation.md](docs/reconciliation.md), built from the `rpt_reconciliation` models |
 | The definition I'd use | [docs/definition.md](docs/definition.md) |
 | Half-page note to the finance lead | [docs/note_to_finance_lead.md](docs/note_to_finance_lead.md) |
 | What I'd do next | [What I'd do next](#what-id-do-next) |
-| How the feeds would load incrementally | [Loading the feeds incrementally in production](#loading-the-feeds-incrementally-in-production) |
+| How the feeds would load incrementally | [Loading the feeds incrementally in production](#loading-the-feeds-incrementally-in-production), with its snapshots already built |
 
 [my_approach.md](my_approach.md) explains how I tackled the problem,
 [my_approach_in_plain_english.md](my_approach_in_plain_english.md) tells the same story in plain
@@ -54,8 +54,8 @@ dbt build
 If PowerShell refuses to run the activation script, allow scripts for that window only with
 `Set-ExecutionPolicy -Scope Process RemoteSigned`, then activate again.
 
-`dbt build` builds every model into `one_trusted_number.duckdb` and runs every test. It finishes with
-no errors and 15 warnings. Each warning is a known data problem at today's size, listed in
+`dbt build` builds every model and snapshot into `one_trusted_number.duckdb` and runs every test. It
+finishes with no errors and 15 warnings. Each warning is a known data problem at today's size, listed in
 `rpt_data_quality`, and it fails the build if the problem grows.
 
 To see the results:
@@ -70,6 +70,7 @@ duckdb one_trusted_number.duckdb -c "select bridge, step_order, step, added, rem
 | To | Run |
 |---|---|
 | See the data as it stood at a moment, here Finance's close | `dbt build --vars "{as_of: '2026-10-03 12:00:00+00'}"`, then `dbt build` to go back to every row |
+| See the history the snapshots keep | `duckdb one_trusted_number.duckdb -c "select month, first_appointments_completed, dbt_valid_from, dbt_valid_to from main_snapshots.snp_first_appointments_monthly order by month desc limit 3"` |
 | Run an original query | `duckdb -f queries/finance_first_appointments.sql`, or the Marketing one. The brief's `duckdb < file` works in bash but not in PowerShell. |
 | Prove every custom test can fail | `python validation/prove_tests_can_fail.py`, after a default `dbt build` |
 | Browse the models, columns and lineage | `dbt docs generate`, then `dbt docs serve` |
@@ -157,11 +158,14 @@ to reverse it.
 | Intermediate | `int_appointments__history`, `int_appointments__current`, `int_crm_contacts__current`, `int_clients__crm_contacts`, `int_clients__persons` | Each appointment's history and its state at any moment, the CRM exports combined, accounts grouped into people |
 | Marts | `dim_clients`, `fct_appointments`, `fct_initial_assessments`, `first_appointments_monthly` | One row per account, appointment and initial assessment, each with the flags a definition needs, and the monthly numbers |
 | Reports | `baseline_finance_clients`, `baseline_marketing_contacts`, `rpt_reconciliation` and its three helpers, `rpt_definition_options`, `rpt_monthly_comparison`, `rpt_data_quality` | Both original queries rebuilt unchanged, the bridges, every definition option, every month compared, and the data-quality list |
+| Snapshots | `snp_ehr_clients`, `snp_ehr_appointment_types`, `snp_first_appointments_monthly` | The history of the two files a new delivery overwrites, and each month's numbers each time a build changes them |
 
 Staging and intermediate models are views, and marts and reports are tables. The marts and reports hold
-ids, never names, birth dates or contact details.
+ids, never names, birth dates or contact details. Snapshots are tables kept from build to build, in the
+`main_snapshots` schema. `snp_ehr_clients` keeps the raw file's history, personal details included, so
+it needs the same access limits as the raw file.
 
-**Tests.** `dbt build` runs 191 data tests and 7 unit tests:
+**Tests.** `dbt build` runs 201 data tests and 7 unit tests:
 
 - keys unique and never empty, values in their allowed lists, and every reference resolved
 - a test for each rule the numbers rest on, for example: one current state per appointment, the
@@ -169,10 +173,12 @@ ids, never names, birth dates or contact details.
   these write-ups match the models
 - a threshold at today's size for each known data problem, which warns now and fails if it grows: the
   15 warnings
+- the snapshots: one current version per record, versions that end after they start, and current
+  versions that match the latest data
 - unit tests on small made-up cases: late rows, person matching, the new-client rule and month
   boundaries
 
-Every one of the 67 custom tests has been seen to fail: `validation/prove_tests_can_fail.py` breaks
+Every one of the 71 custom tests has been seen to fail: `validation/prove_tests_can_fail.py` breaks
 something for each one on a copy and checks that the test catches it. Beyond the tests, an independent
 recount from the raw files matched the monthly numbers in every month, both with every row and at
 Finance's close, and every table came out the same with the database session in UTC, Tokyo and Los
@@ -215,13 +221,28 @@ duplicate rows in the appointments file and archive dates stamped at the extract
 Every build reads the whole files, which is quick at this size. In production each feed would land in
 a raw table as it arrives, and each model would process only what's new.
 
+**Every delivery is kept.** Each file is saved exactly as it arrived, in a dated folder such as
+`landing/ehr_clients/2026-12-01/`, and is never overwritten. Once it's loaded and the build has passed,
+the folder moves to `archive/` instead of being deleted. The archive proves what each source sent and
+when, and replaying it in order rebuilds the history of the files. It holds personal data, so it needs
+access limits and a rule for how long files are kept. Here the five files in `data/` are the first
+delivery; they stay where they are because the brief's queries read them there.
+
 | Feed | What arrives | How I'd load it |
 |---|---|---|
 | `ehr_appointments` | An append-only load log | Append rows by `_loaded_at`, re-reading a short window so rows that commit late aren't missed, and skip exact duplicates by a row hash. Then rebuild the history only for appointments that got a new row, replacing all their versions (delete+insert on `appointment_id`), because a new row can end the previous version or turn out to be late. The current state follows, merged on `appointment_id`. |
-| `ehr_clients` | A full snapshot each time. Its `updated_at` can't be trusted: it only repeats the created, archived or deleted time | A dbt snapshot with the check strategy on every column, keyed on `id`, so each account keeps its history. Person matching reruns on the current snapshot; it's cheap, and decisions in the seed carry over. |
-| `ehr_appointment_types` | A small lookup | Rebuilt in full on each load, with a snapshot to keep the history of a type's category and billable flag. |
+| `ehr_clients` | A full snapshot each time. Its `updated_at` can't be trusted: it only repeats the created, archived or deleted time | **Built:** `snp_ehr_clients`, a snapshot of the raw file with every column compared, keyed on `id`, so each account keeps its history. An account dropped from a delivery gets a final version marked deleted. Person matching reruns on the current versions; it's cheap, and decisions in the seed carry over. |
+| `ehr_appointment_types` | A small lookup | Rebuilt in full on each load. **Built:** `snp_ehr_appointment_types` keeps the history of each type's name, category and billable flag. |
 | CRM contacts | A full export, then exports of contacts created or updated since | Land each export as delivered, tagged with its file and date. Staging maps every export's columns to one contract (`ehr_patient_id` becomes `ehr_client_id`) and enforces it, so a renamed or missing column stops the load instead of silently losing links. Merge into current contacts on `id`: the latest `updated_at` wins, and a tie goes to the later export. |
-| Month-end numbers | Built from the above | Snapshot `first_appointments_monthly` at each close and at the next close, so the preliminary and final numbers are both kept and the difference between them stays visible. |
+| Month-end numbers | Built from the above | **Built:** `snp_first_appointments_monthly` records each month's numbers whenever a build changes them, so the preliminary number at the close and the final one at the next close are both kept, as reported. In production a build runs at each close. |
+
+The file snapshots date each version by the delivery's extract moment (`extract_at`), not by when dbt
+ran, so the same deliveries always give the same history. A file snapshot runs only after its staging
+checks pass, and refuses a changed delivery that doesn't come with a later `extract_at`. The monthly
+snapshot is dated by the build that recorded it, because a change of definition changes the numbers
+without a new delivery. It waits for the file snapshots, and a build with `as_of` records nothing. It's
+the one table that can't be rebuilt from the files, so production needs it backed up. Here every
+snapshot lives in the local database file, and deleting the file starts the history again.
 
 A scheduled `dbt build` runs after each load. Source freshness checks on `_loaded_at` and the CRM's
 `updated_at` catch a feed that stops, and the known-issue tests alert a named owner when a problem
@@ -240,8 +261,9 @@ can still be rebuilt with `as_of`.
      set time after each visit, flag test and staff accounts, and stop stamping archive dates at the
      extract.
 3. **Settle the 4 possible duplicate pairs** with someone who can check the records.
-4. **Put it into production:** incremental loads as above, a scheduled build, month-end snapshots, and
-   alerts that reach a named owner.
+4. **Put it into production:** the landing and archive folders, incremental loads as above, a
+   scheduled build, a kept and backed-up database for the snapshots, and alerts that reach a named
+   owner.
 5. **Rebuild Marketing's report on this model:** the 374 new clients, joined to their CRM contacts where
    they have one, so lead reporting starts from the same count.
 

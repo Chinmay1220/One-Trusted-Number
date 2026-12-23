@@ -106,7 +106,8 @@ Fixing the problems at their source, and running the pipeline on a schedule, go 
 
 What my choice costs:
 
-- More work up front than patching the queries, and more parts to look after: 22 models and 191 tests.
+- More work up front than patching the queries, and more parts to look after: 22 models, 3 snapshots
+  and 201 tests.
 - Every build reads all the files again. That's quick at this size; production would load only new
   rows.
 - Some inputs are my inferences, not confirmed facts: the extract moment, the same close time for every
@@ -355,7 +356,7 @@ the start date and count 1AB on the booking date.
 | Known problems warn at today's count and fail if they grow | They don't block the build, but any growth gets looked at |
 | A person decides uncertain duplicate accounts, in a seed | A wrong merge mixes two people's histories |
 | IDs only in the final tables | It's patient data |
-| Every custom test broken on purpose, and a test tying the documents to the models | A test that can't fail protects nothing: 71 of 71 breaks were caught |
+| Every custom test broken on purpose, and a test tying the documents to the models | A test that can't fail protects nothing: 82 of 82 breaks were caught |
 
 **How I read the messy data**
 
@@ -406,11 +407,12 @@ Both read the same final tables instead of running their own queries, so their n
 
 ### 6.11 When new data arrives
 
-- **The next load:** put the files in `data/`, add a new CRM export as a source (sources name exact
-  files), update `extract_at` and run `dbt build`. It reads every file again, cleans old and new rows
-  with the same rules, and replaces the tables. Known-problem tests are set at today's counts, so a
-  bigger load will probably trip some of them until someone checks the new cases. `as_of` can still
-  rebuild any past moment.
+- **The next load:** keep the delivery exactly as it arrived, in a dated folder (see 6.14). Put the
+  files in `data/`, add a new CRM export as a source (sources name exact files), update `extract_at` and
+  run `dbt build`. It reads every file again, cleans old and new rows with the same rules, and replaces
+  the tables; the snapshots keep what the new files overwrote. Known-problem tests are set at today's
+  counts, so a bigger load will probably trip some of them until someone checks the new cases. `as_of`
+  can still rebuild any past moment.
 - **An extra column** is ignored, because staging lists its columns by name. **A missing or renamed
   column** stops the build with "Referenced column not found".
 - **One exception:** appointments staging removes the 913 exact copies by comparing every column
@@ -481,3 +483,38 @@ In production I'd give each group only what it needs:
 Along with that: a warehouse with roles and dbt's `grants` setting per model, hashed IDs in shared
 tables, saved test failures limited to IDs, a test that fails if a final table gains a personal column,
 small counts hidden in widely shared reports, and regular access reviews.
+
+### 6.14 Keeping every delivery, and the snapshots
+
+**Every delivery is kept.** Each file is saved exactly as it arrived, in a folder named by its date, and
+is never overwritten. After the build passes, the folder moves to an archive instead of being deleted.
+The archive proves what each source sent and when. The five files in `data/` are the first delivery;
+they stay where they are because the brief's queries read them there.
+
+**Three snapshots keep the history** ([snapshots/](snapshots/)):
+
+- `snp_ehr_clients` and `snp_ehr_appointment_types` keep every version of the two files that arrive as
+  full copies, so the old values a new delivery overwrites aren't lost. A record dropped from a delivery
+  gets a final version marked deleted.
+- `snp_first_appointments_monthly` keeps each month's numbers whenever a build changes them, so a
+  month's preliminary number at the close and its final number at the next close are both kept.
+
+Why they're built this way:
+
+- **The file snapshots are dated by the delivery's extract moment, not by when dbt ran.** The same
+  deliveries then always give the same history, and replaying the archive in order rebuilds it exactly.
+  A macro replaces dbt-duckdb's snapshot time to do this.
+- **The monthly snapshot is dated by the build that recorded it,** because a change of definition
+  changes the numbers without a new delivery. It's the one table that can't be rebuilt, so it needs a
+  backup.
+- **They record the raw files, every column compared,** because cleaning rules can change and the
+  clients file's `updated_at` can't be trusted.
+- **Guards:** a file snapshot runs only after its staging checks pass, and refuses a changed delivery
+  that doesn't come with a later `extract_at`. The monthly snapshot waits for both, and a build with
+  `as_of` records nothing. Tests check that every record has one current version, that versions end
+  after they start, and that the current versions match the latest data.
+
+I tried all of this on a copy of the project with a simulated second delivery, a stale `extract_at`, an
+out-of-order replay, a broken file and a new column; [steps.md](steps.md) section 19 has the results.
+The cost: the clients snapshot keeps personal data forever, so it needs the same access limits as the
+raw file, and here the history lives in the local database file.

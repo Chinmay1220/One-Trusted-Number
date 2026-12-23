@@ -503,6 +503,88 @@ BREAKS = [
              f"where rowid = {first_row('rpt_data_quality', 'watched_by_tests is not null')}"],
     ),
 
+    # Snapshots: their tables are in the main_snapshots schema
+    Break(
+        name="snapshot_client_version_ends_as_it_starts",
+        what="a version of an account in snp_ehr_clients ends at the moment it starts",
+        tests=["snp_ehr_clients_versions_end_after_they_start"],
+        sql=["update main_snapshots.snp_ehr_clients set dbt_valid_to = dbt_valid_from "
+             f"where rowid = {first_row('main_snapshots.snp_ehr_clients')}"],
+    ),
+    Break(
+        name="snapshot_type_version_ends_as_it_starts",
+        what="a version of a type in snp_ehr_appointment_types ends at the moment it starts",
+        tests=["snp_ehr_appointment_types_versions_end_after_they_start"],
+        sql=["update main_snapshots.snp_ehr_appointment_types set dbt_valid_to = dbt_valid_from "
+             f"where rowid = {first_row('main_snapshots.snp_ehr_appointment_types')}"],
+    ),
+    Break(
+        name="snapshot_month_version_ends_as_it_starts",
+        what="a version of a month in snp_first_appointments_monthly ends at the moment it starts",
+        tests=["snp_first_appointments_monthly_versions_end_after_they_start"],
+        sql=["update main_snapshots.snp_first_appointments_monthly set dbt_valid_to = dbt_valid_from "
+             f"where rowid = {first_row('main_snapshots.snp_first_appointments_monthly')}"],
+    ),
+    Break(
+        name="snapshot_account_current_twice",
+        what="an account has two current versions in snp_ehr_clients",
+        tests=["snp_ehr_clients_one_current_version_per_account"],
+        sql=["insert into main_snapshots.snp_ehr_clients select * replace (dbt_scd_id || '-copy' as dbt_scd_id) "
+             f"from main_snapshots.snp_ehr_clients where rowid = {first_row('main_snapshots.snp_ehr_clients')}"],
+    ),
+    Break(
+        name="snapshot_type_current_twice",
+        what="a type has two current versions in snp_ehr_appointment_types",
+        tests=["snp_ehr_appointment_types_one_current_version_per_type"],
+        sql=["insert into main_snapshots.snp_ehr_appointment_types "
+             "select * replace (dbt_scd_id || '-copy' as dbt_scd_id) from main_snapshots.snp_ehr_appointment_types "
+             f"where rowid = {first_row('main_snapshots.snp_ehr_appointment_types')}"],
+    ),
+    Break(
+        name="snapshot_month_current_twice",
+        what="a month has two current versions in snp_first_appointments_monthly",
+        tests=["snp_first_appointments_monthly_one_current_version_per_month"],
+        sql=["insert into main_snapshots.snp_first_appointments_monthly "
+             "select * replace (dbt_scd_id || '-copy' as dbt_scd_id) from main_snapshots.snp_first_appointments_monthly "
+             f"where rowid = {first_row('main_snapshots.snp_first_appointments_monthly')}"],
+    ),
+    Break(
+        name="snapshot_account_out_of_step",
+        what="an account's current version in snp_ehr_clients no longer matches the delivered file",
+        tests=["assert_snapshots_match_the_latest_delivery"],
+        sql=["update main_snapshots.snp_ehr_clients set timezone = 'Europe/Paris' "
+             f"where rowid = {first_row('main_snapshots.snp_ehr_clients')}"],
+    ),
+    Break(
+        name="snapshot_account_missing",
+        what="an account in the delivered file has no version in snp_ehr_clients",
+        tests=["assert_snapshots_match_the_latest_delivery"],
+        sql=[f"delete from main_snapshots.snp_ehr_clients where rowid = {first_row('main_snapshots.snp_ehr_clients')}"],
+    ),
+    Break(
+        name="snapshot_dropped_account_still_current",
+        what="an account no longer in the delivered file is still current in snp_ehr_clients, not marked deleted",
+        tests=["assert_snapshots_match_the_latest_delivery"],
+        sql=["insert into main_snapshots.snp_ehr_clients "
+             "select * replace ('00000001' as id, dbt_scd_id || '-gone' as dbt_scd_id) from main_snapshots.snp_ehr_clients "
+             f"where rowid = {first_row('main_snapshots.snp_ehr_clients')}"],
+    ),
+    Break(
+        name="snapshot_type_out_of_step",
+        what="a type's current version in snp_ehr_appointment_types no longer matches the delivered file",
+        tests=["assert_snapshots_match_the_latest_delivery"],
+        sql=["update main_snapshots.snp_ehr_appointment_types set name = name || ' (old)' "
+             f"where rowid = {first_row('main_snapshots.snp_ehr_appointment_types')}"],
+    ),
+    Break(
+        name="snapshot_month_out_of_step",
+        what="September's current version in snp_first_appointments_monthly no longer matches the monthly mart",
+        tests=["assert_snapshots_match_the_latest_delivery"],
+        sql=["update main_snapshots.snp_first_appointments_monthly "
+             "set first_appointments_completed = first_appointments_completed + 1 "
+             "where month = date '2026-09-01' and dbt_valid_to is null"],
+    ),
+
     # Write-ups: README.md and docs/ are copied with the project, so a patch changes the copy only
     Break(
         name="write_up_number_stale",

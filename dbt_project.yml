@@ -9,6 +9,7 @@ analysis-paths: ["analyses"]
 test-paths: ["tests"]
 seed-paths: ["seeds"]
 macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
 
 clean-targets:
   - target
@@ -52,3 +53,9 @@ models:
       +materialized: table
     reports:
       +materialized: table
+
+snapshots:
+  one_trusted_number:
+    # History tables, kept from build to build in their own schema (main_snapshots): unlike every
+    # model, they can't all be rebuilt from the files.
+    +schema: snapshots

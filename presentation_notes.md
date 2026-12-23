@@ -5,6 +5,9 @@ one place to have open while presenting. Checked on Dec 22–23, 2026, against c
 result below was tested: on throwaway copies of the project, on a fresh clone from GitHub, in a Linux
 container, or against the data itself. The checks changed nothing in the project.
 
+Section 9 covers the snapshots added afterwards. With them, `dbt build` gives 219 pass, 15 warnings and
+0 errors. The counts in sections 1 to 6 were taken before, when it gave 206 pass.
+
 ## 1. Is the dbt project built only for this problem?
 
 It was built for this problem, but most of it would work for other questions on the same data.
@@ -78,7 +81,8 @@ It was built for this problem, but most of it would work for other questions on 
   - **A full copy each time,** like the EHR clients file: no. The new file already holds everything.
     Reading old and new together would hold every account twice, and an account removed from the newest
     copy would still show up. So the model reads only the newest copy. The old copies are the history:
-    comparing two copies shows what changed or was removed, which is what a dbt snapshot does.
+    comparing two copies shows what changed or was removed, which is what a dbt snapshot does. The
+    project now has those snapshots (section 9).
   - **A log,** like the EHR appointments file: read every file, whether each delivery repeats the whole
     log or holds only new rows. Staging removes rows that are exact copies of each other, as long as the
     copies match on every column (see the exception under "Extra columns").
@@ -366,8 +370,106 @@ The brief doesn't say. This is a guess at what a reviewer would do:
 - **What if Finance wants to keep 369?** Three bugs in it are worth +7 together, which gives 376 at
   their close. The other +18 is timing: 19 visits were documented after the close, and 1 account was
   deleted after it. Publish the number as preliminary at the close and final at the next close.
-- **How would this run in production?** The README's section on loading the feeds incrementally: append
-  the log by load time, snapshots for full copies, a scheduled build, freshness checks and alerts that
-  reach a named owner.
+- **How would this run in production?** The README's section on loading the feeds incrementally: keep
+  every delivery in dated folders and an archive, append the log by load time, snapshots for full copies
+  (already built, section 9), a scheduled build, freshness checks and alerts that reach a named owner.
 - **How were AI tools used, and how was their output checked?** The brief asks for this in the README
   (section 6, item 1).
+
+## 9. Snapshots and keeping every delivery
+
+Built after the review. The files are in [snapshots/](snapshots/), with their helpers in
+[macros/snapshots.sql](macros/snapshots.sql).
+
+### Keeping every delivery
+
+- **Never overwrite or delete a delivered file.** Save each one exactly as it arrived, in a folder named
+  by its date, for example `landing/ehr_clients/2026-12-01/ehr_clients.csv`.
+- **After the build passes, move the folder to an archive,** for example
+  `archive/ehr_clients/2026-12-01/`, instead of deleting it.
+- **Why:** the archive proves what each source sent and when. It also lets the history of the files be
+  rebuilt by replaying the deliveries in order.
+- **The cost:** every kept file holds personal data, so the archive needs access limits and a rule for
+  how long files are kept.
+- **In this repo** the five files in `data/` are the first delivery, extracted on 2026-11-01. They stay
+  where they are, because the brief's queries read them there.
+
+### What the snapshots keep
+
+- **`snp_ehr_clients`:** every version of every client account. The clients file is a full copy each
+  time, so a new delivery overwrites the old values; the snapshot keeps them. An account missing from a
+  later delivery gets a final version marked deleted.
+- **`snp_ehr_appointment_types`:** every version of each type's name, category and billable flag. These
+  decide what counts as an initial assessment, so a change must stay visible.
+- **`snp_first_appointments_monthly`:** each month's numbers whenever a build changes them. September's
+  preliminary number at the close and its final number at the next close both stay, as reported.
+- **Not snapshotted:** the appointments file is already a log of every change, and the CRM exports are
+  kept as delivered and combined, with each contact's latest version winning.
+- **Where they live:** in the database file, in their own schema, `main_snapshots`.
+
+### What happens when a new delivery arrives
+
+1. Save the files in a dated landing folder.
+2. Put them where the sources read them, and set `extract_at` to the new extract's moment.
+3. Run `dbt build`. Staging checks each file first. Then each file snapshot compares every row and column
+   with its current versions and records what changed. Then the models are built, and finally the
+   monthly snapshot records any numbers that changed.
+4. Move the delivery to the archive.
+
+### The choices, and why
+
+- **The file snapshots are dated by the extract moment, not by when dbt ran.** dbt's default is the
+  current time, so the same files would give a different history on every machine and every day.
+  Dated by `extract_at`, the history depends only on the deliveries: rebuilding gives the same
+  snapshots, and replaying the archive in order rebuilds them exactly. One small macro replaces
+  dbt-duckdb's snapshot time to do this.
+- **The monthly snapshot is dated by the build that recorded it.** A change of definition changes the
+  numbers without a new delivery, and it still needs its own date. So this one table can't be rebuilt
+  from the files, and in production it needs a backup.
+- **The file snapshots record the raw files, not the cleaned models,** so a later change to the
+  cleaning rules can't rewrite the history.
+- **Every column is compared,** because the clients file's `updated_at` can't be trusted.
+- **A what-if build records nothing:** a build with `as_of` leaves the monthly snapshot alone.
+
+### The guards, each tested
+
+- **A broken file never reaches the history.** Each file snapshot runs only after its staging checks
+  pass. Tested with a renamed column: staging failed, and the snapshot was skipped.
+- **A changed delivery must come with a later `extract_at`.** A file snapshot refuses new files that
+  come with an old moment, and deliveries replayed out of order. Tested both: the build stopped with a
+  message saying what to fix, and nothing was recorded.
+- **The monthly snapshot waits for the file snapshots.** If they refuse a delivery, it records nothing.
+  Tested with an out-of-order replay: the monthly history was untouched.
+- **Tests after every build:** one current version per record, every version ending after it starts,
+  and the current versions matching the latest data exactly. Each was broken on purpose and caught.
+
+### What was tried on a copy of the project
+
+- **The first delivery:** 42,856 account versions, 8 type versions and 43 months. A rebuild with the
+  same files added nothing.
+- **A simulated second delivery,** with `extract_at` one hour later. One account's timezone changed, one
+  account was dropped, one was added, one type was renamed, and one September assessment was completed.
+  Exactly those changes were recorded, dated by the new extract, and September moved from 394 to 395.
+- **A what-if build at Finance's close:** the model showed 376, and the snapshots recorded nothing.
+- **A delivery with a new column:** every row got a new version once. That's dbt's rule when a column
+  is added.
+- **Both deliveries replayed on a new database:** the file snapshots came out identical.
+
+### What it costs
+
+- **More parts:** 3 snapshots, 3 helper macros and 10 more tests.
+- **Personal data kept forever:** the clients snapshot keeps every old name, phone number and email. It
+  needs the same access limits as the raw file, and a rule for how long it's kept.
+- **The history lives in the local database file here.** Deleting the file restarts it: the file
+  snapshots come back identical after a rebuild, but the monthly snapshot starts again. In production
+  the snapshots need a database that's kept and backed up.
+- **`extract_at` must move forward with every delivery.** The guard stops the build when it doesn't.
+- **A new column gives every row a new version once.**
+
+### How to show it
+
+- The monthly history:
+  `duckdb one_trusted_number.duckdb -c "select month, first_appointments_completed, dbt_valid_from, dbt_valid_to from main_snapshots.snp_first_appointments_monthly where month = '2026-09-01'"`
+- The types history, which has no personal data:
+  `duckdb one_trusted_number.duckdb -c "select id, name, cpt_category, dbt_valid_from, dbt_valid_to, dbt_is_deleted from main_snapshots.snp_ehr_appointment_types order by id"`
+- Don't show rows of `snp_ehr_clients` on screen: they hold personal data.

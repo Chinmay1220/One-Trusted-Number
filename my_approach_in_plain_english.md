@@ -85,14 +85,15 @@ Like an assembly line. Each stage has a name in dbt:
 | 3. Fix the hard problems once | Each appointment's real state, the two CRM files combined, and duplicate accounts grouped into people | Intermediate, 5 models |
 | 4. Build the final tables | One row per month, with 394 for September, and one row per assessment behind it | Marts, 4 models |
 | 5. Explain it | Rebuild 369 and 234 exactly, then show step by step how each becomes 394 | Reports, 9 models |
+| 6. Keep the history | Every version of the client accounts and appointment types, and each month's numbers each time they change | Snapshots, 3 |
 
 One command, `dbt build`, runs all of it in the right order and then runs the tests.
 
 ## 6. How I checked it
 
-- Every step has tests: 191 of them, plus 7 unit tests that run the trickiest logic on small made-up
+- Every step has tests: 201 of them, plus 7 unit tests that run the trickiest logic on small made-up
   cases.
-- I broke every custom test's rule on purpose to prove the test can fail: 71 of 71 breaks were caught.
+- I broke every custom test's rule on purpose to prove the test can fail: 82 of 82 breaks were caught.
 - Every month was recounted from scratch in plain SQL, and all 43 matched.
 - A fresh copy from GitHub, set up from the README alone, gave the same numbers.
 - A test fails the build if a number in the documents' tables stops matching the models.
@@ -135,7 +136,7 @@ Five more are add-ons to the dbt project rather than alternatives:
 
 ## 10. What my choice costs
 
-- More work and more parts: 22 models and 191 tests.
+- More work and more parts: 22 models, 3 snapshots and 201 tests.
 - Every build reads all the files again. That's quick at this size; production would load only new
   rows.
 - Some inputs are my inferences, not confirmed facts: when the data was extracted, the close time for

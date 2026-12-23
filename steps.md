@@ -1305,3 +1305,79 @@ the results and notes for presenting are in [presentation_notes.md](presentation
 
 Only presentation_notes.md, my_approach.md and this file changed; no model, test or other document
 changed.
+
+## 19. Snapshots and keeping every delivery (done)
+
+Asked for: keep every delivered file exactly as it arrived, in dated folders, move processed files to an
+archive instead of deleting them, and add dbt snapshots.
+
+**What I built**
+
+- `snapshots/snp_ehr_clients.sql` and `snapshots/snp_ehr_appointment_types.sql`: snapshots of the two
+  files that arrive as full copies, so the values a new delivery overwrites are kept. They record the
+  raw file, compare every column (check strategy), and give a record dropped from a delivery a final
+  version marked deleted (`hard_deletes: new_record`).
+- `snapshots/snp_first_appointments_monthly.sql`: each month's numbers whenever a build changes them,
+  comparing the counts and `is_month_complete`.
+- `snapshots/_snapshots.yml`: descriptions and 9 tests: one current version per record, versions that
+  end after they start, and unique version ids.
+- `tests/assert_snapshots_match_the_latest_delivery.sql`: after a build, each snapshot's current
+  versions are exactly the latest data. It returns keys only.
+- `macros/snapshots.sql`: the snapshot time, the comparison the test and the guard share, the guard, and
+  the monthly snapshot's compared columns.
+- `dbt_project.yml`: `snapshot-paths`, and the `main_snapshots` schema.
+- `validation/prove_tests_can_fail.py`: 11 new breaks covering the new tests.
+- Keeping every delivery is written up in the README's production section, in presentation_notes.md
+  section 9 and in my_approach.md 6.14. The five files in `data/` stay where they are, because the
+  brief's queries read them there.
+
+**Decisions**
+
+- **Snapshots only where history would otherwise be lost:** the clients and types files, which arrive
+  as full copies, and the monthly numbers. The appointments file is already a log of every change, and
+  the CRM exports are kept as delivered and combined.
+- **The file snapshots are dated by `extract_at`.** dbt-duckdb's own snapshot time is the current time,
+  cast to a timestamp without a timezone. A macro replaces it with the extract moment, so the same
+  deliveries always give the same history and replaying the archive rebuilds it exactly.
+- **The monthly snapshot is dated by the build (`recorded_at`).** I first dated it by the extract too,
+  then saw that a change of definition, which changes the numbers with no new delivery, couldn't be
+  recorded.
+- **Gates.** Each file snapshot depends on its staging model (`-- depends_on`), so a failing staging
+  check skips it. The monthly snapshot depends on both file snapshots. That second gate came from
+  testing: in an out-of-order replay the file snapshots refused the old files, but the monthly snapshot
+  still recorded numbers built from them.
+- **The guard.** A file snapshot refuses a changed delivery whose `extract_at` isn't later than its
+  latest version, so changes are never dated at the wrong delivery.
+- **What-if builds.** A build with `as_of` records nothing in the monthly snapshot.
+- **Privacy.** The clients snapshot holds personal data. Its one test that would keep failing rows with
+  personal details doesn't keep them, and the matching check returns keys only.
+
+**Tried on a copy of the project first**
+
+- First delivery on a new database: 42,856 account versions, 8 type versions and 43 months, every file
+  version dated 2026-11-01 06:00 UTC. A rebuild with the same files added nothing.
+- A simulated second delivery, `extract_at` one hour later: one account's timezone changed, one account
+  dropped, one added, one type renamed and one September assessment completed. Exactly those changes
+  were recorded, dated by the new extract, and September moved from 394 to 395.
+- A build with `as_of` at Finance's close: the model showed 376, and nothing was recorded.
+- Changed files under the old `extract_at`: the clients snapshot stopped with the guard's message, and
+  nothing was recorded.
+- The first delivery replayed after the second: both file snapshots stopped, and the monthly snapshot
+  was skipped.
+- A renamed column: staging failed and the snapshot was skipped.
+- A new column: refused under the old `extract_at`; with a new one, every account got a new version
+  once, which is dbt's rule for a new column.
+- Both deliveries replayed on a new database: the file snapshots came out identical, row for row.
+
+**Checks in the repo**
+
+- `dbt build`: 219 pass, 15 warnings, 0 errors, 234 nodes in all (22 models, 3 snapshots, 201 data
+  tests, 7 unit tests, 1 seed). September unchanged: 394 (374 new, 20 returning), 587 booked, 43
+  awaiting a status.
+- The test-break script: 82 of 82 breaks caught, 11 of them new. The control run passed (59 pass, 15
+  known warnings), and all 71 custom tests have a break.
+- `dbt docs generate` works and shows the 3 snapshots with their descriptions. A second build added no
+  versions. Every link in the changed documents resolves.
+
+Only the files listed above, the README, presentation_notes.md, my_approach.md,
+my_approach_in_plain_english.md and this file changed; no existing model or test changed.
