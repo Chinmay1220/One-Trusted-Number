@@ -1381,3 +1381,23 @@ archive instead of deleting them, and add dbt snapshots.
 
 Only the files listed above, the README, presentation_notes.md, my_approach.md,
 my_approach_in_plain_english.md and this file changed; no existing model or test changed.
+
+## 20. Ways to improve the project (done)
+
+Asked which things beyond the deliverables would improve the project. The list is in section 10 of
+[presentation_notes.md](presentation_notes.md), in six groups: the open gaps, running and reviewing it,
+keeping the definition from drifting, stronger checks, production and privacy, and answers for the
+business. Nothing in it is built yet.
+
+**Checked before writing it**
+
+- The repo has no GitHub Actions workflow, dev container, SQL style checker or Python lock file.
+- `requirements.txt` pins 4 packages; installing them brings in 61 packages in all on Windows.
+- No source has a freshness check, and no model has a contract, group, access setting, exposure or
+  metric.
+- The README's "What I'd do next" covers sign-off, the fixes at the source, the duplicate pairs,
+  production loading and Marketing's report, so the list doesn't repeat them.
+- The 43 September assessments with no status yet come from `first_appointments_monthly`.
+
+Only presentation_notes.md, my_approach.md and this file changed; no model, test or other document
+changed.

@@ -6,7 +6,8 @@ result below was tested: on throwaway copies of the project, on a fresh clone fr
 container, or against the data itself. The checks changed nothing in the project.
 
 Section 9 covers the snapshots added afterwards. With them, `dbt build` gives 219 pass, 15 warnings and
-0 errors. The counts in sections 1 to 6 were taken before, when it gave 206 pass.
+0 errors. The counts in sections 1 to 6 were taken before, when it gave 206 pass. Section 10 lists ways
+to improve the project beyond the deliverables.
 
 ## 1. Is the dbt project built only for this problem?
 
@@ -473,3 +474,79 @@ Built after the review. The files are in [snapshots/](snapshots/), with their he
 - The types history, which has no personal data:
   `duckdb one_trusted_number.duckdb -c "select id, name, cpt_category, dbt_valid_from, dbt_valid_to, dbt_is_deleted from main_snapshots.snp_ehr_appointment_types order by id"`
 - Don't show rows of `snp_ehr_clients` on screen: they hold personal data.
+
+## 10. Ways to improve the project beyond the deliverables
+
+Ideas beyond the five deliverables, roughly in order of value. None of them is built. The README's
+"What I'd do next" already covers the definition sign-off, fixing the problems at their source, the 4
+possible duplicate pairs, production loading (landing and archive folders, incremental loads, a
+schedule, a backed-up database for the snapshots, alerts) and Marketing's report, so they aren't
+repeated here.
+
+### Close the open gaps first
+
+- The six items in section 6: the AI-tools part of the README (a deliverable, not an extra), the word
+  "final", the small wording points, saved failing rows that hold personal data, an empty-value test on
+  names, and the Mac/Linux first command.
+- The GitHub tidy-ups in section 7: a one-line description, a "How to review" line, and the notes moved
+  into a `notes/` folder.
+
+### Make it easy to run and review
+
+- **Automatic checks on GitHub (GitHub Actions).** Run `dbt deps` and `dbt build` on every push, on
+  Linux, macOS and Windows machines. The repo gets a green check, and macOS stops being untested, since
+  GitHub provides Mac machines for this.
+- **Lock every package version.** `requirements.txt` pins the 4 packages it names, but installing them
+  brings in about 60 packages, and the rest aren't pinned, so a later install can get newer versions. A
+  lock file, made with uv or pip-tools, makes every install identical.
+- **Ready to run in a browser.** A dev container lets anyone open the repo in GitHub Codespaces with
+  everything installed. A short script or Makefile could run setup, the build and the checks with one
+  command each.
+- **Publish the dbt docs site** on GitHub Pages, so reviewers can click through the lineage graph and
+  every model's description without installing anything. Add the layer diagram to the README too;
+  GitHub draws Mermaid diagrams.
+
+### Keep the definition from drifting
+
+- **Make 1AC and 1AB dbt metrics,** in dbt's semantic layer (MetricFlow). Each team would ask for "first
+  appointments completed, by month" by name instead of writing its own SQL, which is how the two numbers
+  drifted apart.
+- **Contracts on the marts.** Fix the column names and types that reports rely on, so an accidental
+  change fails the build instead of reaching a report.
+- **Public and private models.** Mark `first_appointments_monthly` and the fact tables as the ones to
+  build on, and keep staging and intermediate private (dbt's groups and access settings).
+- **Exposures.** List Finance's and Marketing's reports in dbt, so the lineage shows which report uses
+  which model, and a change shows who it affects.
+- **Versions for a new definition.** When the definition changes after sign-off, publish the new version
+  of the model next to the old one, so both teams can switch on the same date.
+
+### Stronger checks
+
+- **Freshness checks.** Warn when a feed stops arriving, from the appointments' `_loaded_at` and the
+  CRM's `updated_at`.
+- **Alerts for unusual changes.** Flag when a file's row count, or a month's number after its close,
+  moves more than usual. Packages such as Elementary do this, and keep a history of test results.
+- **SQL style checks.** SQLFluff, run before each commit and in GitHub Actions, keeps every SQL file in
+  one style and catches some mistakes early.
+
+### Production and privacy
+
+- **A shared database with permissions.** The local DuckDB file has no users. In a warehouse such as
+  Postgres, Snowflake or BigQuery, dbt's `grants` setting could give Marketing the counts but not the
+  personal data.
+- **Hide personal data after matching.** Once people are matched, hash or drop names, emails and phones
+  in the tables people read, and set how long archived files and the clients snapshot are kept.
+- **Parquet instead of CSV** once the data grows: smaller files and faster reads, and DuckDB reads
+  Parquet directly.
+
+### Better answers for the business
+
+- **A worklist of visits with no result yet.** 43 of September's assessments had started but had no
+  status at the extract. A daily list for the clinic would get results recorded sooner, so the number at
+  the close is nearer the final one.
+- **Better person matching.** Probabilistic matching, for example with the Splink library, and a review
+  queue for unclear pairs, instead of fixed rules.
+- **A small dashboard** for both teams: the monthly number, preliminary and final, and the two bridges,
+  for example in Evidence, Streamlit or Metabase.
+- **More metrics from the same tables,** such as the no-show rate and the days from booking to first
+  visit, so they start from the same trusted facts.

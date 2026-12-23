@@ -9,7 +9,8 @@ done so far and what each step produced. [Section 6](#6-explaining-the-solution)
 that came up when I walked through the finished project, with my answers, and
 [my_approach_in_plain_english.md](my_approach_in_plain_english.md) tells the whole story in plain
 English. [presentation_notes.md](presentation_notes.md) has the answers from the final review, the
-results of a full re-check, and notes for presenting.
+results of a full re-check, notes for presenting, and ways to improve the project beyond the
+deliverables.
 
 ## 1. Understand the data before modelling it
 
