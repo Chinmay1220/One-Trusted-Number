@@ -1688,3 +1688,32 @@ bold, give the page proper spacing, then merge it and push it.
 - The commit is mine alone, pushed and merged into `main`. The drafts branch is still there.
 
 Only steps.md and my_approach.md changed here.
+
+## 30. A heading for the README and the right words on its pictures (done)
+
+Asked for: give the README a heading again, and fix "+133 bugs" on the picture, since those aren't
+bugs.
+
+**What changed in the new repo** (commit `2075686`):
+
+- The README starts with its heading, One trusted number: Solution, above the top picture.
+- +7 and +133 are the accounts and contacts the bug fixes add, not the number of bugs. The top picture
+  now says "+7 from bug fixes", "+18 after the close", "+133 from bug fixes" and "+27 from the
+  definition". I measured each label so it ends before the dbt box.
+- The closing chart had the same problem ("+133 bugs fixed", "+27 definition choices"). It now says
+  "+7 from bug fixes", "+133 from bug fixes" and "+27 from definition choices". Its "+18 documented
+  after Finance's close" became "+18 from changes after Finance's close", because one of those changes
+  is a deleted account, not a visit. The chart's text description in the README matches.
+
+**Checks**
+
+- With the font data left out, the only changes in the four pictures are those labels and the legend
+  spacing they push along.
+- On the live page the heading shows, all 12 pictures load, and the new labels show in light and dark
+  mode.
+- The docs test passes, and the commit is mine alone, pushed and merged into `main`.
+
+**Still open:** the README's summary table says "Bugs fixed +7 +133" the same way. It's one of the five
+fixes waiting for a yes.
+
+Only steps.md and my_approach.md changed here.
