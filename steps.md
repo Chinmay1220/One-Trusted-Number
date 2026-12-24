@@ -1606,3 +1606,26 @@ everything it covers.
 - The commit is mine alone, pushed and merged into `main`.
 
 Only steps.md and my_approach.md changed here.
+
+## 27. A README in every folder (done)
+
+Asked for: a small README in every folder of the new repo, so clicking a folder on GitHub shows what
+it's about. Written in a plain spoken way.
+
+**What changed in the new repo** (commit `3095786`):
+
+- 13 new READMEs: analyses, data, docs, macros, models, models/staging/ehr, models/staging/crm,
+  models/reports/baseline, models/reports/reconciliation, queries, seeds, tests and validation. With the
+  five from before, all 18 folders have one.
+- Each says what the folder is for and what every file in it does, in short sentences with no commas.
+  The ones in subfolders point up to the folder README that has the detail.
+
+**Checks**
+
+- Every tracked file is named in its folder's README, and every link and section link works.
+- No curly braces in any of them, since dbt reads markdown files in its folders as docs.
+- `dbt parse` is clean, and a full `dbt build` gives 219 passes, 15 warnings and 0 errors. September
+  is still 394: 374 new and 20 returning.
+- The commit is mine alone, pushed and merged into `main`.
+
+Only steps.md and my_approach.md changed here.
