@@ -1803,3 +1803,28 @@ the finance and marketing leads instead. Also add a sixth step for a dashboard b
 my_approach.md and my_approach_in_plain_english.md.
 
 Only steps.md and my_approach.md changed here.
+
+## 34. The brief's own words in the Deliverables table, and the README drafts removed (done)
+
+Asked for: use the brief's exact wording in the README's Deliverables table, and remove the README
+drafts.
+
+**What changed in the new repo** (commit `26d669b`):
+
+- The left column of the Deliverables table now quotes the brief word for word, like "4. A short list
+  of what you'd do next." instead of "What I'd do next".
+- The brief lists the reconciliation and the definition as one item, so they're one row now. It links
+  to both docs.
+- The incremental row quotes the sentence from the brief's Sources section: "You don't need
+  incremental materializations, but explain in your README how you would handle these feeds
+  incrementally in production."
+- The `readme-drafts` branch is deleted on GitHub and locally. Its last commit was `faef1ed`. It only
+  held the `readme_drafts/` folder, and nothing on `main` linked to it. The local `readme_drafts/`
+  folder is gone too, so the repo now has two branches, `main` and `dbt-project`.
+
+**Checks**
+
+- All 208 local links work, there are no em dashes and the docs test passes.
+- On the live page the table shows the brief's words and GitHub lists 2 branches.
+
+Only steps.md and my_approach.md changed here.
