@@ -1658,3 +1658,33 @@ data_issues.md and the data quality report's name for the issue, plus some YAML 
 comments. I left those for now.
 
 Only steps.md and my_approach.md changed here.
+
+## 29. The blueprint README made the main README (done)
+
+Asked for: make the blueprint draft the main README, put each deliverable in the Deliverables table in
+bold, give the page proper spacing, then merge it and push it.
+
+**What changed in the new repo** (commit `5a9669b`):
+
+- The README opens with the blueprint picture, and each section starts with its own header picture.
+  How I solved it shows the seven steps as a picture with the same steps as text in a fold. The chart
+  of how 369 and 234 both become 394 closes the page.
+- Every line of text from the old README is kept. Empty table cells show a dash, and each deliverable
+  is in bold.
+- A line of space sits above every section header and under the top picture, so the sections no longer
+  run into each other. Under the top picture it takes two line breaks, since the first one only ends
+  the picture's line.
+- The 24 pictures moved into a new `assets` folder under names that say what each one is: `title`,
+  `header-01-sources` to `header-09-getting-started`, `steps` and `bridge`, each in light and dark. The
+  folder has a README like every other folder.
+
+**Checks**
+
+- A script compared the new README with the old one. The only lines that went are the title and the
+  nine section headings, now pictures, and the table rows that gained a dash or bold text.
+- I tried the spacing on the drafts branch first. Then I checked the README on the repo's front page in
+  light and dark mode: all 12 pictures load and switch with the theme.
+- Every link in all 20 READMEs works, `dbt parse` is clean and the docs test passes.
+- The commit is mine alone, pushed and merged into `main`. The drafts branch is still there.
+
+Only steps.md and my_approach.md changed here.
