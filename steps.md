@@ -1742,3 +1742,37 @@ number: Solution in the middle.
 - The docs test passes, and the commit is mine alone, pushed and merged into `main`.
 
 Only steps.md and my_approach.md changed here.
+
+## 32. Automation for production, the AI section and units on the closing chart (done)
+
+Asked for: add automation to the production section, meaning continuous integration and a run that
+starts whenever a new file is uploaded. In the AI section, say just "I used Claude Code in VS Code",
+change "look for holes" to "look for issues" and remove the writing bullet. And say what 369 and 234
+are on the closing chart.
+
+**What changed in the new repo** (commit `c54ed64`):
+
+- Before changing anything I pulled in the edit I'd made to the intro on GitHub ("374 of them were new
+  and 20 were returning").
+- The README's production section has a new part, Automating it. A new file landing starts the run.
+  A daily run is the backup, with a freshness check. Every pull request runs `dbt build` with all the
+  tests in GitHub Actions before it can be merged. The Running it section of docs/production.md has
+  the same three with more detail. It's described, not built: the repo has no CI workflow.
+- The AI section now opens "I used Claude Code in VS Code." The Code bullet says "look for issues
+  before committing". The Writing bullet is gone.
+- The closing chart's title is now "How 369 EHR accounts and 234 CRM contacts both become 394 unique
+  clients". The font went from 22 to 20 so it fits on one line. Its text description in the README
+  and the assets README say the same.
+
+**Checks**
+
+- With the font data left out, only the chart's title and description changed.
+- All 208 local links in the 28 markdown files work. There are no em dashes, and the assets README
+  still has no commas.
+- The docs test passes. On the live page the new part, the AI section and the chart's new title show
+  in light and dark mode.
+
+I also answered questions in chat about `rpt_data_quality`, `as_of`, the 21 issues that can't change
+the number, definition choices, the month-end close and docs/definition.md. Nothing changed for those.
+
+Only steps.md and my_approach.md changed here.
