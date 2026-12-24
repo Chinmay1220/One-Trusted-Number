@@ -1717,3 +1717,28 @@ bugs.
 fixes waiting for a yes.
 
 Only steps.md and my_approach.md changed here.
+
+## 31. Numbers on the section headers and the heading in the middle (done)
+
+Asked for: show just 1 2 3 4 on the section headers, not "sheet", and put the heading One trusted
+number: Solution in the middle.
+
+**What changed in the new repo** (commit `90f46c6`):
+
+- The nine section headers show just their number, 1 to 9, where SHEET 01 to SHEET 09 used to be.
+- The SHEET 01 OF 01 box at the bottom right of the top picture is gone too, since it was the same
+  idea.
+- The heading is centered. Markdown can't center a `#` heading, so it's an HTML heading set to the
+  middle. It looks the same as before, just centered.
+
+**Checks**
+
+- With the font data left out, the only changes in the pictures are the header labels and the box
+  that went.
+- GitHub serves all 20 changed pictures with no "SHEET" left in any of them.
+- On the live page the heading sits in the middle, all 12 pictures load, and the headers read 1, 2, 3
+  and so on in light and dark mode. GitHub keeps pictures for five minutes, so the old ones showed
+  for a short while after the push.
+- The docs test passes, and the commit is mine alone, pushed and merged into `main`.
+
+Only steps.md and my_approach.md changed here.
