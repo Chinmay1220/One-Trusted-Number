@@ -1850,3 +1850,55 @@ Asked for: wherever the brief's wording says "you" in the Deliverables table, wr
 - GitHub serves the new rows on `main`.
 
 Only steps.md and my_approach.md changed here.
+
+## 36. September's 394 called the latest number, not final (done)
+
+Asked for: a reviewer pointed out that our files stop at the Nov 1 extract, while September only becomes
+final at the next close on Nov 3. The model already says September isn't final, but some docs called 394
+final, and the docs test let that through. Their follow-up points: make Nov 3 depend on the close
+calendar, name the extract in the Finance note's table, show both splits for the deleted account, and
+soften the 4-week fallback.
+
+**What changed in the new repo** (commit `f97bb5c`):
+
+- The README, definition.md and the Finance note call 394 the latest number, from the Nov 1 extract,
+  and still preliminary. Nov 3 is the final date only under my assumed close on the 3rd. A fresh
+  extract taken at or after that close, and a rebuild, will give the final number.
+- definition.md: September's next-close cell is now "-". The week-by-week list ends with 394 at the
+  extract (Nov 1) instead of 394 (Nov 3). "A build at Nov 3 already gives 394" is gone: the model
+  doesn't cap `as_of` at the extract, so a build set to Nov 3 runs but can't show that close. A new line
+  says I tried closes on the 1st, 5th, 10th and 15th and the conclusion holds.
+- The Finance note's table says "Latest number, from the Nov 1 extract". The note, the reconciliation
+  (steps 5 and 7) and the README's Finance bridge say the deleted account's deletion time is stamped at
+  the extract moment, so the split is 376 + 18 or 375 + 19, and the data can't tell which. 394 is the
+  same either way.
+- The note asks Finance to confirm its close calendar. I trimmed it to stay short: it went from 342 to
+  394 words, and "which was close" is gone.
+- next_steps.md step 1: ask Finance for its close calendar. If there's no fixed close day, a 4-week wait
+  is a proposed fallback, with later changes tracked.
+- The docs test: where the model has no number, the document must show a dash, so a made-up number
+  fails. The note's label is built from `extract_at`, so a new delivery can't leave an old date in it.
+- The validation script has two new breaks: 394 put back in September's next-close cell, and an Oct 31
+  extract named in the note.
+
+**What I checked before writing it**
+
+- With the old test, the docs test passed while definition.md showed 394 at a close the model has no
+  number for.
+- I recounted the month-by-month table with the close on the 1st, 5th, 10th and 15th. On the 3rd my
+  recount matched the model for all 42 months. September's number at the close moves (362, 376, 379,
+  386 and 390), but no month moved by more than 4 after its next close, and September isn't final under
+  any of them.
+- In the last 12 final months, a month moved by 4 at most once 4 weeks had passed since it ended. Over
+  the 2 days before each one became final (the gap between Nov 1 and Nov 3), 10 didn't change and 2
+  changed by 1.
+- The account behind Finance's "deleted after the close" step has its deletion stamped at exactly the
+  extract moment. Counted as deleted before the close, the close number is 375.
+
+**Checks**
+
+- Full `dbt build`: 219 pass, 15 warn, 0 errors, the same as before.
+- The validation script's five docs-test breaks: 5 of 5 caught, the two new ones included.
+- All 208 local links work, and no changed line has an em dash.
+
+Only steps.md and my_approach.md changed here.

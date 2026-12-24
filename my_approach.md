@@ -12,7 +12,7 @@ English. [presentation_notes.md](presentation_notes.md) has the answers from the
 results of a full re-check, notes for presenting, and ways to improve the project beyond the
 deliverables. The structured copy of the project is in
 [One-Trusted-Number-Solution](https://github.com/Chinmay1220/One-Trusted-Number-Solution), and
-[steps.md](steps.md) sections 21 to 35 say what changed in it.
+[steps.md](steps.md) sections 21 to 36 say what changed in it.
 
 ## 1. Understand the data before modelling it
 
