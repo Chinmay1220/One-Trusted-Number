@@ -1629,3 +1629,32 @@ it's about. Written in a plain spoken way.
 - The commit is mine alone, pushed and merged into `main`.
 
 Only steps.md and my_approach.md changed here.
+
+## 28. The renamed CRM column called a column (done)
+
+Asked for: the README said the incremental CRM export "renamed its link to the EHR". A reviewer can't
+tell what a link is. It's a column, so say so, in the README and in every folder README, and check
+for anything else worded like that.
+
+**What changed in the new repo** (commit `e6b68f8`):
+
+- The README now says the incremental export renamed the column that holds each contact's EHR client
+  id (`ehr_client_id` became `ehr_patient_id`).
+- It also says how that loses Marketing 109 contacts. The query stacks the two exports by column name,
+  so every incremental row ends up with an empty `ehr_client_id` and gets dropped.
+- The other "link" wording went the same way: staging "mapped back", the Marketing table row, the
+  production section, and the models, staging, staging/crm and intermediate READMEs.
+- The intermediate README now says what the three-account unit test checks: one account matching each
+  of the other two makes all three one client. I checked that against the made-up accounts in the test.
+
+**Checks**
+
+- No README uses the word link for that column anymore, and the folder READMEs still have no commas.
+- Every link in all 19 READMEs works, `dbt parse` is clean and the docs test passes.
+- The commit is mine alone, pushed and merged into `main`.
+
+**Still worded that way, outside the READMEs:** the note to the finance lead, reconciliation.md,
+data_issues.md and the data quality report's name for the issue, plus some YAML descriptions and SQL
+comments. I left those for now.
+
+Only steps.md and my_approach.md changed here.
