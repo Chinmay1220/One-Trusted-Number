@@ -1501,3 +1501,38 @@ Section 21's line about leaving the AI section empty is out of date now. present
 describes this repo, where the AI-tools gap is still open.
 
 Only steps.md and my_approach.md changed here.
+
+## 23. The README rewritten around the sources and each team's numbers (done)
+
+Asked for: a README that explains the project from the start (the sources, the setup and the approach)
+before the deliverables, and ends with how to run it. Each team's numbers on their own, every number
+saying what it counts, the setup as numbered steps, no dbt setting names, and less text overall. I
+showed three layout drafts and then a demo draft first, on a separate `readme-drafts` branch.
+
+**What changed in the new repo** (commit `500c2d1`):
+
+- The README's order: the intro with the answer, the sources (the five files, the two queries and the
+  biggest data problems), a diagram of the layers, the seven steps I took, the numbers, the decisions,
+  incremental loading in plain words, how I used AI tools, the deliverables, and getting started last.
+- The numbers: a summary table, then a table for each team from its query's number to 394. The unit
+  sits in brackets where it starts and where it changes: EHR accounts for Finance, CRM contacts for
+  Marketing, then unique clients.
+- "People" became "unique clients" all through the README. The docs test checks the two renamed labels,
+  the 1AC and 1AB rows.
+- Getting started is eight numbered steps, with the Windows and macOS/Linux commands shown separately.
+  The Ubuntu/Debian note is gone, and the tips and extra commands are folded away.
+- Dropped: the folder tree, the long explanations, and the dbt setting names in the production section.
+  They stay in `docs/production.md`. The AI-tools section is shorter but says the same thing.
+
+**Checks**
+
+- `dbt build`: 219 pass, 15 warnings, 0 errors, and September is still 394 (374 new, 20 returning).
+- Both team tables add up row by row, against `rpt_reconciliation`.
+- The validation script's three breaks of the docs test are all caught.
+- Every link and anchor works, with no em dashes or AI-sounding words.
+- The commit is mine alone, pushed and merged into `main`.
+
+The other docs (the reconciliation, the definition and the note) still say "people". The
+`readme-drafts` branch and the local `readme_drafts/` folder only hold the drafts, and can be deleted.
+
+Only steps.md and my_approach.md changed here.
