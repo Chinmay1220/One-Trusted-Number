@@ -1828,3 +1828,25 @@ drafts.
 - On the live page the table shows the brief's words and GitHub lists 2 branches.
 
 Only steps.md and my_approach.md changed here.
+
+## 35. The Deliverables rows in first person (done)
+
+Asked for: wherever the brief's wording says "you" in the Deliverables table, write it as what I do.
+
+**What changed in the new repo** (commit `aa76978`):
+
+- "the definition you would use" became "the definition I would use".
+- "what you'd do next" became "what I'd do next", which matches the title of docs/next_steps.md.
+- "how to run your project and the decisions you made, including how you used AI tools" became "how to
+  run my project and the decisions I made, including how I used AI tools".
+- "You don't need incremental materializations, but explain in your README how you would handle these
+  feeds" became "I don't need incremental materializations, but I explain in my README how I would
+  handle these feeds".
+- Rows 1 and 3 had no "you", so they're still the brief's exact words.
+
+**Checks**
+
+- No "you" is left in that column. All 208 local links work and the docs test passes.
+- GitHub serves the new rows on `main`.
+
+Only steps.md and my_approach.md changed here.
