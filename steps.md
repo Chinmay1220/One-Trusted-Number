@@ -1587,3 +1587,22 @@ seven unit tests explained in the folders they belong to.
 - The commit is mine alone, pushed and merged into `main`.
 
 Only steps.md and my_approach.md changed here.
+
+## 26. A contents list in the README (done)
+
+Asked for: a contents list at the top of the main README, before the sources, so it's easy to see
+everything it covers.
+
+**What changed in the new repo** (commit `0bfa9c4`):
+
+- A Contents section right after the opening paragraph. It links to every section in order, with the
+  three parts of "The numbers" indented under it.
+
+**Checks**
+
+- All 12 links go to a real heading, in the same order as the headings. No other link in the README
+  broke.
+- The docs test passes.
+- The commit is mine alone, pushed and merged into `main`.
+
+Only steps.md and my_approach.md changed here.
