@@ -1536,3 +1536,30 @@ The other docs (the reconciliation, the definition and the note) still say "peop
 `readme-drafts` branch and the local `readme_drafts/` folder only hold the drafts, and can be deleted.
 
 Only steps.md and my_approach.md changed here.
+
+## 24. A README in each model folder (done)
+
+Asked for: an explanation of every table, kept in the folder it belongs to instead of the main README.
+Before this, a fuller README that explained every model, with the units in the table labels and dashes
+in empty cells, was drafted and then undone, since I didn't like it. The drafts branch still has it in
+its history (commit `72321e9`). The README's title was also changed on GitHub to "One trusted number:
+Solution" (commit `4c748f4`).
+
+**What changed in the new repo** (commit `f87fd7f`):
+
+- A README in `models/staging`, `models/intermediate`, `models/marts`, `models/reports` and
+  `snapshots`. Each one says what every model in the folder reads, what one row stands for and what it
+  does, and points to the YAML files for the columns and tests.
+- They describe what the models do, not today's counts, since the docs test doesn't check these files.
+- They explain `as_of` where it comes up, and the marts one explains 1AC and 1AB.
+- The main README has one new line in "How it's set up" pointing to the five files. Nothing else in it
+  changed, so it still says Intermediate "does the hard parts".
+
+**Checks**
+
+- dbt also reads `.md` files in these folders, looking for docs blocks. `dbt parse` and `dbt build`
+  both ran clean: 219 pass, 15 warnings, 0 errors, and September is still 394 (374 new, 20 returning).
+- Every model file in each folder is named in its README, and every link works.
+- The commit is mine alone, pushed and merged into `main`.
+
+Only steps.md and my_approach.md changed here.
