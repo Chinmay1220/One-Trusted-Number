@@ -1776,3 +1776,30 @@ I also answered questions in chat about `rpt_data_quality`, `as_of`, the 21 issu
 the number, definition choices, the month-end close and docs/definition.md. Nothing changed for those.
 
 Only steps.md and my_approach.md changed here.
+
+## 33. The next steps: explain the data challenges and share one dashboard (done)
+
+Asked for: drop "get the definition signed off" from the next steps and explain the data challenges to
+the finance and marketing leads instead. Also add a sixth step for a dashboard both teams share.
+
+**What changed in the new repo** (commit `7d8d643`):
+
+- Step 1 is now "Explain the data challenges to the finance and marketing leads". It shows them why
+  their two numbers differ: the renamed CRM column, rows that load out of order, clients with more than
+  one account and visit results that keep arriving after the close. Then it goes through the choices
+  that change the number, especially whether returning clients count and when a month becomes final.
+- Step 6 is new: one dashboard for both teams instead of their own queries. It reads
+  `first_appointments_monthly` and shows only totals, so Marketing never needs access to patient
+  records. Analysts get read-only access to the marts, and the dashboard is registered in dbt as an
+  exposure.
+- No other file in the new repo mentioned sign-off, so only docs/next_steps.md changed.
+
+**Checks**
+
+- Every line fits the file's width, there are no em dashes, and all 208 local links work.
+- The docs test passes, and GitHub serves the new version on `main`.
+
+**Still saying sign-off:** this repo's README ("What I'd do next"), presentation_notes.md,
+my_approach.md and my_approach_in_plain_english.md.
+
+Only steps.md and my_approach.md changed here.
