@@ -1563,3 +1563,27 @@ Solution" (commit `4c748f4`).
 - The commit is mine alone, pushed and merged into `main`.
 
 Only steps.md and my_approach.md changed here.
+
+## 25. The folder READMEs in plain spoken English (done)
+
+Asked for: the folder READMEs read like AI writing. I wanted them in a plain spoken way with short
+sentences and no commas. I also wanted every model named so a reader knows it's a SQL file, and the
+seven unit tests explained in the folders they belong to.
+
+**What changed in the new repo** (commit `5ccb9c0`):
+
+- All five folder READMEs rewritten in short sentences. None of them has a comma now.
+- Every heading is the model's SQL file name, with a link to the code. Each README says in one line
+  what a model file is.
+- The intermediate README explains its four unit tests and the marts README explains its three. The
+  intermediate one notes that the real seed file only has pending pairs, so the unit test is the only
+  check on the same-person and different-people cases.
+- The main README's pointer to the folder READMEs is now a short list of links.
+
+**Checks**
+
+- `dbt parse` is clean and the docs test passes.
+- Every SQL file in each folder is linked from its README, and every link works.
+- The commit is mine alone, pushed and merged into `main`.
+
+Only steps.md and my_approach.md changed here.
